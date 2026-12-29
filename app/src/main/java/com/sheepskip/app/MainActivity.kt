@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -408,6 +409,7 @@ private fun MainScreenContent(
     val settingsScroll = rememberScrollState()
     val rulesList = rememberLazyListState()
     val recordsList = rememberLazyListState()
+    val dnsList = rememberLazyListState()
     /*
      * 模糊总闸（2026-11-20，修「从其他应用切回卡 2 秒」）。
      *
@@ -508,6 +510,11 @@ private fun MainScreenContent(
         NavTab("应用", Icons.Filled.Apps),
         NavTab("规则", Icons.Filled.Tune),
         NavTab("记录", Icons.Filled.History),
+        /*
+         * fork：DNS 过滤独立成底部第 6 个标签，放在「设置」左边。
+         * 盾牌图标 + 标签文字「DNS」，页面沿用 DnsFilterPage（tabMode = true）。
+         */
+        NavTab("DNS", Icons.Filled.Shield),
         /*
          * 「关于我」→「设置」（设计文档 12.8.4 方案 A，2026-11-20 用户定板）：
          * 原关于我页升级为设置页，合并首页迁出的外观 / 跳过提示；
@@ -661,7 +668,8 @@ private fun MainScreenContent(
                                 tab == 0 -> homeScroll.animateScrollTo(0)
                                 tab == 2 -> rulesList.animateScrollToItem(0)
                                 tab == 3 -> recordsList.animateScrollToItem(0)
-                                tab == 4 -> settingsScroll.animateScrollTo(0)
+                                tab == 4 -> dnsList.animateScrollToItem(0)
+                                tab == 5 -> settingsScroll.animateScrollTo(0)
                                 tab == 1 -> appsListState.animateScrollToItem(0)
                             }
                         }
@@ -792,6 +800,13 @@ private fun MainScreenContent(
                                 onOpenLearning = { showLearning = true }
                             )
                             3 -> RecordsPage(settings, store, recordsList)
+                            // fork：DNS 过滤作为独立标签页（底部第 6 项），无返回箭头
+                            4 -> com.sheepskip.app.ui.pages.DnsFilterPage(
+                                isCurrent = tab == 4 && !showDns,
+                                onBack = { tab = 0 },
+                                tabMode = true,
+                                scroll = dnsList
+                            )
                             else -> AboutPage(settings, settingsScroll, onForegroundServiceChange = onForegroundServiceChange,
                                 onOpenReleaseNotes = { showReleaseNotes = true },
                                 onOpenCompanionScope = { showCompanionScope = true },
@@ -832,6 +847,7 @@ private fun MainScreenContent(
                 0 -> homeScroll
                 2 -> rulesList
                 3 -> recordsList
+                4 -> dnsList
                 else -> settingsScroll
             }
             CollapsingTitle(if (tab == 0) "羊跳跳" else tabs[tab].label, scroll, contentHaze)
