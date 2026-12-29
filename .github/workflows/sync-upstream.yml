@@ -1,0 +1,180 @@
+name: Sync upstream & release fork
+
+# 上游羊跳跳更新 → 自动合并 → 重新应用 DNS 集成补丁 → 构建签名 APK → 发布 GitHub Release → 更新 fork 更新清单
+on:
+  schedule:
+    # 每 3 小时检查一次上游 main（GitHub 定时任务在整点高峰期可能延迟，错开 17 分）
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '上游没有新提交时也强制重新构建发布一版'
+        required: false
+        default: 'false'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-upstream.yml'
+      - 'fork/**'
+      - 'fork-signing/**'
+      - 'shielddns/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'cbh198988/SheepSkip'
+    runs-on: ubuntu-latest
+    env:
+      # 默认使用仓库 fork-signing/keystore.b64 里自带的 fork 证书；也可改为在 Actions Secrets 配置
+      # FORK_KEYSTORE_BASE64 / FORK_STORE_PASSWORD / FORK_KEY_PASSWORD 覆盖（见 fork/README.md）
+      STORE_PASSWORD: ${{ secrets.FORK_STORE_PASSWORD != '' && secrets.FORK_STORE_PASSWORD || 'SheepSkipFork2026!' }}
+      KEY_PASSWORD: ${{ secrets.FORK_KEY_PASSWORD != '' && secrets.FORK_KEY_PASSWORD || 'SheepSkipFork2026!' }}
+      KEYSTORE_B64_SECRET: ${{ secrets.FORK_KEYSTORE_BASE64 }}
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bootstrap fork files (first run only)
+        if: ${{ hashFiles('shielddns/src/main/java/com/shielddns/android/DnsVpnService.kt') == '' }}
+        run: |
+          # 首次运行时 shielddns 模块与 DnsFilterPage 以压缩包分片形式存在 fork/payload/ 里，
+          # 这里解出后由 apply_integration.py 给上游文件打补丁，一并提交到 main。
+          cat fork/payload/part-* | base64 -d | tar -xJ
+          rm -rf fork/payload
+          python3 fork/apply_integration.py
+          git add -A
+          git commit -m "fork: 写入 shielddns 模块与 DNS 过滤集成"
+
+      - name: Merge upstream main
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Daoqingjun/SheepSkip.git
+          git fetch upstream main --no-tags
+
+          if git merge-base --is-ancestor upstream/main HEAD && [ "${{ inputs.force }}" != "true" ] && [ "${{ github.event_name }}" != "push" ]; then
+            echo "上游没有新提交，跳过本次构建"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "上游已包含在当前 main 中，本次按强制/主动触发继续构建发布"
+          elif git merge --no-edit upstream/main; then
+            echo "上游合并干净完成"
+          else
+            echo "合并存在冲突，冲突文件："
+            git diff --name-only --diff-filter=U
+            # 冲突文件先整体采用上游版本；DNS 集成补丁全部由 fork/apply_integration.py 重新打上
+            for f in $(git diff --name-only --diff-filter=U); do
+              git checkout --theirs -- "$f" || true
+              git add "$f"
+            done
+            git commit --no-edit -m "merge: 上游 $(git rev-parse --short=12 upstream/main) 并重新集成 DNS 过滤"
+          fi
+
+      - name: Re-apply DNS integration patch
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          python3 fork/apply_integration.py
+          if ! git diff --quiet || ! git diff --cached --quiet; then
+            git add -A
+            git commit -m "fork: 合并上游后重新应用 DNS 集成补丁"
+          fi
+          git show --stat --oneline HEAD | head -40
+
+      - name: Set up JDK 17
+        if: steps.merge.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.merge.outputs.skip != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-37.0
+            build-tools;36.0.0
+
+      - name: Prepare signing keystore
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          mkdir -p keystore
+          if [ -n "$KEYSTORE_B64_SECRET" ]; then
+            echo "$KEYSTORE_B64_SECRET" | base64 -d > keystore/sheepskip-v2.jks
+            echo "使用 Actions Secret FORK_KEYSTORE_BASE64 中的签名证书"
+          else
+            base64 -d fork-signing/keystore.b64 > keystore/sheepskip-v2.jks
+            echo "使用仓库 fork-signing/keystore.b64 中的签名证书"
+          fi
+
+      - name: Compute fork version
+        id: ver
+        if: steps.merge.outputs.skip != 'true'
+        run: python3 fork/next_version.py
+
+      - name: Bump version for CI build (not committed)
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          sed -i -E "s/^([[:space:]]*)versionCode = [0-9]+/\1versionCode = ${FORK_CODE}/" app/build.gradle.kts
+          sed -i -E "s/^([[:space:]]*)versionName = \"[^\"]+\"/\1versionName = \"${FORK_NAME}\"/" app/build.gradle.kts
+          grep -nE '^[[:space:]]*(versionCode|versionName) = ' app/build.gradle.kts | head -4
+
+      - name: Build release APK
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          bash gradlew :app:assembleRelease --console=plain --no-daemon \
+            -PSHEEPSKIP_STORE_PASSWORD="$STORE_PASSWORD" \
+            -PSHEEPSKIP_KEY_PASSWORD="$KEY_PASSWORD"
+
+      - name: Verify signature & collect APK info
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          mkdir -p dist
+          APK="dist/SheepSkip-${FORK_NAME}.apk"
+          cp "$SRC" "$APK"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" | head -10
+          echo "apk=$APK size=$(stat -c%s "$APK") sha256=$(sha256sum "$APK" | cut -d' ' -f1)"
+
+      - name: Rewrite update/fork_update.json
+        if: steps.merge.outputs.skip != 'true'
+        run: python3 fork/write_manifest.py "dist/SheepSkip-${FORK_NAME}.apk"
+
+      - name: Push merge + manifest to main
+        if: steps.merge.outputs.skip != 'true'
+        run: |
+          # 构建前的临时版本号改动不能进仓库
+          git checkout -- app/build.gradle.kts
+          git add update/fork_update.json
+          git commit -m "chore(fork): 发布 ${FORK_NAME}，更新 fork 更新清单 [skip ci]" || echo "清单无变化"
+          git push origin HEAD:main
+
+      - name: Publish GitHub Release
+        if: steps.merge.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK="dist/SheepSkip-${FORK_NAME}.apk"
+          NOTES="基于上游羊跳跳 ${BASE_NAME}（versionCode ${BASE_CODE}），集成 ShieldDNS 本地 DNS 过滤（设置 → 日志 → DNS 过滤）。"
+          if gh release view "v${FORK_NAME}" >/dev/null 2>&1; then
+            gh release upload "v${FORK_NAME}" "$APK" --clobber
+          else
+            gh release create "v${FORK_NAME}" "$APK" \
+              --title "羊跳跳 ${FORK_NAME}（DNS 过滤版）" \
+              --notes "$NOTES" \
+              --target "$(git rev-parse HEAD)"
+          fi
