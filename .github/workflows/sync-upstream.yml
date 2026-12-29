@@ -152,9 +152,10 @@ jobs:
       - name: Build release APK
         if: steps.merge.outputs.skip != 'true'
         run: |
+          set -o pipefail
           bash gradlew :app:assembleRelease --console=plain --no-daemon \
             -PSHEEPSKIP_STORE_PASSWORD="$STORE_PASSWORD" \
-            -PSHEEPSKIP_KEY_PASSWORD="$KEY_PASSWORD"
+            -PSHEEPSKIP_KEY_PASSWORD="$KEY_PASSWORD" 2>&1 | tee /tmp/ci/build.log
 
       - name: Verify signature & collect APK info
         if: steps.merge.outputs.skip != 'true'
@@ -184,17 +185,23 @@ jobs:
         if: steps.merge.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
           APK="dist/SheepSkip-${FORK_NAME}.apk"
           NOTES="基于上游羊跳跳 ${BASE_NAME}（versionCode ${BASE_CODE}），集成 ShieldDNS 本地 DNS 过滤（设置 → 日志 → DNS 过滤）。"
-          if gh release view "v${FORK_NAME}" >/dev/null 2>&1; then
-            gh release upload "v${FORK_NAME}" "$APK" --clobber
-          else
-            gh release create "v${FORK_NAME}" "$APK" \
-              --title "羊跳跳 ${FORK_NAME}（DNS 过滤版）" \
-              --notes "$NOTES" \
-              --target "$(git rev-parse HEAD)"
-          fi
+          {
+            echo "GH_REPO=$GH_REPO HEAD=$(git rev-parse HEAD) APK=$APK"
+            gh --version
+            if gh release view "v${FORK_NAME}" >/dev/null 2>&1; then
+              gh release upload "v${FORK_NAME}" "$APK" --clobber
+            else
+              gh release create "v${FORK_NAME}" "$APK" \
+                --title "羊跳跳 ${FORK_NAME}（DNS 过滤版）" \
+                --notes "$NOTES" \
+                --target "$(git rev-parse HEAD)"
+            fi
+          } 2>&1 | tee /tmp/ci/release.log
 
       - name: Upload CI debug logs on failure
         if: failure()
