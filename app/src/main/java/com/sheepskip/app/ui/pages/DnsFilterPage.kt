@@ -387,6 +387,12 @@ internal fun DnsFilterPage(
                         subtitle = "每 24 小时自动拉取一次过滤规则",
                         trailing = { LSSwitch(checked = Prefs.autoUpdate) { Prefs.autoUpdate = it } }
                     )
+                    LSHorizontalDivider()
+                    SettingRow(
+                        title = "被系统断开后自动重连",
+                        subtitle = "别的 VPN 连上时自动让位，不抢它的通道；它断开后自动恢复",
+                        trailing = { LSSwitch(checked = Prefs.autoReconnect) { Prefs.autoReconnect = it } }
+                    )
                 }
                 Spacer(Modifier.height(LsSpace.groupBefore))
             }
