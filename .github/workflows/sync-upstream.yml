@@ -46,6 +46,8 @@ jobs:
       - name: Bootstrap fork files (first run only)
         if: ${{ hashFiles('shielddns/src/main/java/com/shielddns/android/DnsVpnService.kt') == '' }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # 首次运行时 shielddns 模块与 DnsFilterPage 以压缩包分片形式存在 fork/payload/ 里，
           # 这里解出后由 apply_integration.py 给上游文件打补丁，一并提交到 main。
           cat fork/payload/part-* | base64 -d | tar -xJ
