@@ -38,10 +38,13 @@ jobs:
       KEYSTORE_B64_SECRET: ${{ secrets.FORK_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout fork main
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+        # 该仓库是 SHA-256 对象格式（上游如此），actions/checkout 会先 git init 成 sha1 再 fetch 导致 exit 128；
+        # 这里直接用 git clone 让 git 自动识别对象格式，并把带 token 的 origin 留给后续 push 使用。
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --oneline
 
       - name: Bootstrap fork files (first run only)
         if: ${{ hashFiles('shielddns/src/main/java/com/shielddns/android/DnsVpnService.kt') == '' }}
