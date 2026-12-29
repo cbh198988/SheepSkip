@@ -1,0 +1,208 @@
+Fetching distribution.
+Downloading https://services.gradle.org/distributions/gradle-9.9.1-bin.zip
+............10%.............20%.............30%.............40%.............50%.............60%.............70%............80%.............90%.............100%
+
+Welcome to Gradle 9.9.1!
+
+Here are the highlights of this release:
+ - Performance improvements for Kotlin DSL compilation
+ - Test filtering for non-method JUnit Platform tests
+ - Wrapper settings preserved on upgrade
+ - Predefined groups in the Problems API
+
+For more details see https://docs.gradle.org/9.9.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:269:32: 'fun RegisteringDomainObjectDelegateProviderWithAction<out TaskContainer, Task>.provideDelegate(receiver: Any?, property: KProperty<*>): ExistingDomainObjectDelegate<TaskProvider<Task>>' is deprecated. Use 'val task = tasks.register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:269:32: 'fun <T : Any, C : NamedDomainObjectContainer<T>> C.registering(action: T.() -> Unit): RegisteringDomainObjectDelegateProviderWithAction<out C, T>' is deprecated. Use 'val element = register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:269:32: 'fun <T> ExistingDomainObjectDelegate<out T>.getValue(receiver: Any?, property: KProperty<*>): T' is deprecated. Use the named() API instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:305:35: 'fun RegisteringDomainObjectDelegateProviderWithAction<out TaskContainer, Task>.provideDelegate(receiver: Any?, property: KProperty<*>): ExistingDomainObjectDelegate<TaskProvider<Task>>' is deprecated. Use 'val task = tasks.register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:305:35: 'fun <T : Any, C : NamedDomainObjectContainer<T>> C.registering(action: T.() -> Unit): RegisteringDomainObjectDelegateProviderWithAction<out C, T>' is deprecated. Use 'val element = register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:305:35: 'fun <T> ExistingDomainObjectDelegate<out T>.getValue(receiver: Any?, property: KProperty<*>): T' is deprecated. Use the named() API instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:348:38: 'fun RegisteringDomainObjectDelegateProviderWithAction<out TaskContainer, Task>.provideDelegate(receiver: Any?, property: KProperty<*>): ExistingDomainObjectDelegate<TaskProvider<Task>>' is deprecated. Use 'val task = tasks.register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:348:38: 'fun <T : Any, C : NamedDomainObjectContainer<T>> C.registering(action: T.() -> Unit): RegisteringDomainObjectDelegateProviderWithAction<out C, T>' is deprecated. Use 'val element = register(name) { }' instead. See the Gradle 9.6 upgrading guide.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/build.gradle.kts:348:38: 'fun <T> ExistingDomainObjectDelegate<out T>.getValue(receiver: Any?, property: KProperty<*>): T' is deprecated. Use the named() API instead. See the Gradle 9.6 upgrading guide.
+> Task :shielddns:preBuild UP-TO-DATE
+> Task :shielddns:preReleaseBuild UP-TO-DATE
+
+> Task :app:brandRuleSyntaxCheck
+品牌规则语法校验通过
+
+> Task :app:builtinRuleVersionCheck
+内置规则库版本校验通过：v671
+
+> Task :app:shippingGateCheck
+发版检查通过：DebugGate.SHIPPING = true
+
+> Task :app:preBuild
+> Task :app:preReleaseBuild
+> Task :app:mergeReleaseJniLibFolders
+> Task :shielddns:mergeReleaseJniLibFolders
+> Task :shielddns:mergeReleaseNativeLibs NO-SOURCE
+> Task :shielddns:copyReleaseJniLibsProjectOnly
+> Task :shielddns:generateReleaseResources
+> Task :shielddns:packageReleaseResources
+> Task :shielddns:processReleaseNavigationResources
+> Task :shielddns:prepareReleaseArtProfile
+> Task :shielddns:javaPreCompileRelease
+> Task :shielddns:writeReleaseAarMetadata
+> Task :shielddns:extractDeepLinksRelease
+> Task :shielddns:parseReleaseLocalResources
+> Task :shielddns:mapReleaseSourceSetPaths
+> Task :shielddns:generateReleaseRFile
+> Task :shielddns:processReleaseManifest
+> Task :shielddns:compileReleaseLibraryResources
+> Task :shielddns:generateReleaseAssets UP-TO-DATE
+> Task :shielddns:mergeReleaseAssets
+> Task :shielddns:extractProguardFiles
+> Task :shielddns:prepareLintJarForPublish
+> Task :shielddns:extractDeepLinksForAarRelease
+> Task :shielddns:checkReleaseAarMetadata
+
+> Task :shielddns:compileReleaseKotlin
+w: file:///home/runner/work/SheepSkip/SheepSkip/shielddns/src/main/java/com/shielddns/android/DnsPipeline.kt:320:58 Condition is always 'true'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/shielddns/src/main/java/com/shielddns/android/DnsVpnService.kt:806:37 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/shielddns/src/main/java/com/shielddns/android/SubStore.kt:327:90 'val id: Long' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/shielddns/src/main/java/com/shielddns/android/TcpRelay.kt:53:30 This class is not recommended for use in Kotlin. Use 'kotlin.Any' instead.
+
+> Task :app:checkReleaseDuplicateClasses
+> Task :shielddns:extractReleaseAnnotations
+> Task :shielddns:compileReleaseJavaWithJavac NO-SOURCE
+> Task :shielddns:mergeReleaseGeneratedProguardFiles
+> Task :shielddns:exportReleaseConsumerProguardFiles
+> Task :shielddns:bundleLibRuntimeToJarRelease
+> Task :shielddns:bundleLibCompileToJarRelease
+> Task :shielddns:processReleaseJavaRes
+> Task :shielddns:createFullJarRelease
+> Task :shielddns:generateReleaseLintModel
+> Task :shielddns:mergeReleaseConsumerProguardFiles
+> Task :shielddns:writeReleaseLintModelMetadata
+> Task :shielddns:generateReleaseLintVitalModel
+> Task :shielddns:mergeReleaseJavaResource
+> Task :shielddns:syncReleaseLibJars
+> Task :shielddns:bundleReleaseLocalLintAar
+> Task :app:generateReleaseBuildConfig
+> Task :app:generateReleaseResValues
+> Task :app:generateReleaseResources
+> Task :app:mergeReleaseNativeLibs
+> Task :app:packageReleaseResources
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libconscrypt_jni.so, libprivkitstarter.so, libspake2.so. Run with --info option to learn more.
+
+> Task :app:processReleaseNavigationResources
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:generateReleaseRFile
+> Task :app:mergeReleaseArtProfile
+> Task :shielddns:lintVitalAnalyzeRelease
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:checkReleaseAarMetadata
+> Task :app:compileReleaseNavigationResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:processReleaseManifestForPackage
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:compressReleaseAssets
+> Task :app:mergeReleaseResources
+> Task :app:processReleaseResources
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/A11yRestore.kt:425:99 'field versionCode: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/A11yRestore.kt:518:95 'field versionCode: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/A11yRestore.kt:616:79 'field versionCode: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/KeepAliveService.kt:266:85 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/SkipService.kt:1359:27 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/SkipService.kt:1412:25 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ai/AiRuleAssistant.kt:77:13 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonArray'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ai/AndroidAiNodeCapture.kt:56:105 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ai/DirectMarkRule.kt:37:9 'when' is exhaustive so 'else' is redundant here.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/data/RunLog.kt:282:53 'field versionCode: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/GkdExecutionCatalog.kt:74:88 Unnecessary safe call on a non-null receiver of type 'Any'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/GkdExecutionHost.kt:1105:34 Unnecessary safe call on a non-null receiver of type 'GkdExecutionCatalog'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/GkdJson5Converter.kt:146:21 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/GkdJson5Converter.kt:156:29 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/GkdJson5Converter.kt:186:21 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/LiveAccessibilityNodeAdapter.kt:328:27 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:2878:17 Condition is always 'true'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:2878:32 Condition is always 'true'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:3346:57 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:3363:26 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:3367:62 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:3368:91 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:3373:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:6102:31 Unnecessary non-null assertion (!!) on a non-null receiver of type 'NodeSnap'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:6874:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:6886:33 Redundant call of conversion method.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:6887:33 Redundant call of conversion method.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:8714:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:8887:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:9052:61 Redundant call of conversion method.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:9062:37 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:9088:52 Redundant call of conversion method.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:9100:43 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:9147:29 'fun recycle(): Unit' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:11337:72 Condition is always 'true'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:11790:49 Redundant call of conversion method.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/RuleEngine.kt:13299:70 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/Selector.kt:527:34 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/SubscriptionClient.kt:106:41 Unnecessary safe call on a non-null receiver of type 'SubscriptionClient.Identity'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/SystemIndex.kt:234:34 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/UpdateChecker.kt:303:46 Elvis operator (?:) always returns the left operand of non-nullable type 'ResponseBody'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/engine/UpdateNetwork.kt:52:34 Elvis operator (?:) always returns the left operand of non-nullable type 'ResponseBody'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/priv/AdbDiscovery.kt:133:28 'var host: InetAddress!' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/priv/AutomationRuntime.kt:129:77 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/priv/Privilege.kt:95:40 Unnecessary safe call on a non-null receiver of type 'PrivilegeServerInfo'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/priv/Privilege.kt:216:77 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/DeviceInfo.kt:36:72 Unnecessary safe call on a non-null receiver of type 'Display'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/DnsFilterPage.kt:247:45 Unnecessary safe call on a non-null receiver of type 'CharSequence'.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/FaqPage.kt:410:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/PrivilegePage.kt:87:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/PrivilegePage.kt:892:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/PrivilegePage.kt:967:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/SheepSkip/SheepSkip/app/src/main/java/com/sheepskip/app/ui/pages/SavedLearningControls.kt:497:79 Unnecessary safe call on a non-null receiver of type 'Rule'.
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseJavaResource
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:produceReleaseComposeMapping
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:mergeReleaseComposeMapping
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+
+[Incubating] Problems report is available at: file:///home/runner/work/SheepSkip/SheepSkip/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 5m 9s
+91 actionable tasks: 90 executed, 1 from cache
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.1/userguide/configuration_cache_enabling.html
