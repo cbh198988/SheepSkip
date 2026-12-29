@@ -26,7 +26,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +80,7 @@ import com.sheepskip.app.ui.LsAlertDialog
 import com.sheepskip.app.ui.LsBarChart
 import com.sheepskip.app.ui.NeutralPill
 import com.sheepskip.app.ui.OutlinePill
+import com.sheepskip.app.ui.PageHeader
 import com.sheepskip.app.ui.SectionHeader
 import com.sheepskip.app.ui.SettingRow
 import com.sheepskip.app.ui.SubpageHeader
@@ -105,7 +111,13 @@ private fun toast(ctx: android.content.Context, msg: String) {
 }
 
 @Composable
-internal fun DnsFilterPage(isCurrent: Boolean, onBack: () -> Unit) {
+internal fun DnsFilterPage(
+    isCurrent: Boolean,
+    onBack: () -> Unit,
+    /* fork：底部 DNS 标签页模式（不显示返回箭头、标题由外层 CollapsingTitle 绘制） */
+    tabMode: Boolean = false,
+    scroll: LazyListState = rememberLazyListState()
+) {
     val c = ls
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -243,18 +255,13 @@ internal fun DnsFilterPage(isCurrent: Boolean, onBack: () -> Unit) {
     var observeStartedAt by remember { mutableStateOf(0L) }
     var observeCandidates by remember { mutableStateOf<List<Observe.Candidate>>(emptyList()) }
 
-    BackHandler(enabled = isCurrent) { onBack() }
-    val scroll = rememberLazyListState()
+    BackHandler(enabled = isCurrent && !tabMode) { onBack() }
 
-    SubpageHeader("DNS 过滤", onBack, scroll) { top ->
-        LazyColumn(
-            Modifier.fillMaxSize().navigationBarsPadding(),
-            state = scroll,
-            contentPadding = PaddingValues(top = top, start = LsSpace.page, end = LsSpace.page, bottom = LsSpace.card)
-        ) {
+    // 页面正文：标签页模式与二级页模式共用同一份列表项
+    val listBody: LazyListScope.() -> Unit = {
 
             item {
-                SubpageIntro("本地 DNS 过滤：不用 root，只接管 DNS 流量，命中广告规则直接拦截，其余流量完全不经过 VPN。")
+                if (!tabMode) SubpageIntro("本地 DNS 过滤：不用 root，只接管 DNS 流量，命中广告规则直接拦截，其余流量完全不经过 VPN。")
                 GreenGradientCard(horizontalPadding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -586,6 +593,30 @@ internal fun DnsFilterPage(isCurrent: Boolean, onBack: () -> Unit) {
                     Spacer(Modifier.height(LsSpace.groupAfter))
                 }
             }
+    }
+    if (tabMode) {
+        // 底部标签页模式：与记录页等标签一致，标题在列表首项，随列表滚走
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = scroll,
+            contentPadding = PaddingValues(
+                top = statusTop + LsSpace.statusGlass,
+                start = LsSpace.page,
+                end = LsSpace.page,
+                bottom = LsSpace.navClearance
+            )
+        ) {
+            item { PageHeader("本地 DNS 过滤，只拦截广告域名", insetTop = false, itemGap = LsSpace.listGap) }
+            listBody()
+        }
+    } else {
+        SubpageHeader("DNS 过滤", onBack, scroll) { top ->
+            LazyColumn(
+                Modifier.fillMaxSize().navigationBarsPadding(),
+                state = scroll,
+                contentPadding = PaddingValues(top = top, start = LsSpace.page, end = LsSpace.page, bottom = LsSpace.card)
+            ) { listBody() }
         }
     }
 
