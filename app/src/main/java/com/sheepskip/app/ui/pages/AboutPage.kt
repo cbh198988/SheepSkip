@@ -119,7 +119,8 @@ fun AboutPage(
     onOpenScopedService: () -> Unit = {},
     onOpenStatement: (String) -> Unit = {},
     onNestedPageChange: (Boolean) -> Unit = {},
-    onOpenDiagnostics: () -> Unit = {}
+    onOpenDiagnostics: () -> Unit = {},
+    onOpenDns: () -> Unit = {}
 ) {
     val c = ls
     val context = LocalContext.current
@@ -630,6 +631,13 @@ fun AboutPage(
                 subtitle = "遇到使用问题或规则不生效可日志反馈",
                 trailing = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textTertiary) },
                 onClick = onOpenDiagnostics
+            )
+            LSHorizontalDivider()
+            SettingRow(
+                title = "DNS 过滤",
+                subtitle = "本地拦截广告域名，无需 root",
+                trailing = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = c.textTertiary) },
+                onClick = onOpenDns
             )
             LSHorizontalDivider()
             SettingRow(title = "更新日志", subtitle = "点击查看所有更新记录", onClick = onOpenReleaseNotes, trailing = {

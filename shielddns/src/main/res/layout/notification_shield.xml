@@ -1,0 +1,66 @@
+<!--
+  自定义通知布局（RemoteViews）：左侧盾牌、标题、正文、右侧动作按钮。
+  之所以自己画：MIUI/HyperOS 的标准通知模板固定用「应用图标」当左图标、且不给改，
+  只有自定义布局能绕开它，做到「防护中=绿盾、已失效=红盾」。
+  布局只用系统给的卡片背景，不自己垫底色，深浅色靠代码按 uiMode 设文字颜色。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
+    android:background="@android:color/transparent">
+
+    <ImageView
+        android:id="@+id/notif_icon"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:contentDescription="DNS 防护"
+        android:scaleType="fitCenter" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/notif_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFFFF" />
+
+        <TextView
+            android:id="@+id/notif_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="13sp"
+            android:textColor="#CCFFFFFF" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/notif_action"
+        android:layout_width="wrap_content"
+        android:layout_height="32dp"
+        android:gravity="center"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:maxLines="1"
+        android:textSize="13sp"
+        android:textColor="#3EE08A" />
+</LinearLayout>

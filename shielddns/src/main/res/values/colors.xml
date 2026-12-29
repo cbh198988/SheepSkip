@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      桌面图标底板保持透明：绿盾直接落在壁纸上，桌面上没有多余方块。
+      MIUI/HyperOS 的通知栏固定把「应用图标」当通知图标，透明底会被系统填黑，
+      那一圈黑只能靠 mipush_small_notification 覆盖（见 res/drawable 下同名文件）。
+    -->
+    <color name="icon_bg">#00000000</color>
+    <color name="brand_green">#3EE08A</color>
+    <!-- 防护失效时通知图标用的红：和绿盾同一套形状，只换颜色 -->
+    <color name="brand_red">#EF4444</color>
+</resources>

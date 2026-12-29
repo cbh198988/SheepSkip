@@ -169,6 +169,8 @@ kotlin {
 }
 
 dependencies {
+    // 本地 DNS 过滤模块（VPN 只接管 DNS 流量）
+    implementation(project(":shielddns"))
     implementation("androidx.core:core-ktx:1.19.1")
     // 厂商应用列表权限检查与按系统能力申请，不把 QUERY_ALL_PACKAGES 当运行时权限。
     implementation("com.github.getActivity:XXPermissions:28.3")

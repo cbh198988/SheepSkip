@@ -20,5 +20,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SheepSkip"
 include(":app")
+// 羊跳跳 DNS 过滤：ShieldDNS 的本地 DNS 过滤核心
+include(":shielddns")
 // Explicit opt-in: isolated real-device host/Binder verification, never part of release assembly.
 if (providers.gradleProperty("platformProbe").orNull == "true") include(":platformProbe", ":automationFixture")

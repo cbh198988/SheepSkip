@@ -19,6 +19,8 @@ class SkipApp : Application() {
         // Secondary guard must not initialize repositories, migrations or the recovery ledger.
         if (KeepAliveDiagnostics.processName(this).endsWith(":guard")) return
         KeepAliveDiagnostics.record(this, "process_created")
+        // DNS 过滤引擎的偏好（独立 SharedPreferences，不影响羊跳跳自身的设置）
+        runCatching { com.shielddns.android.Prefs.ensureInit(this) }
         // 页签未挂载时也记录包变化；只标记失效，实际扫描留到需要展示列表时。
         val packageFilter = android.content.IntentFilter().apply {
             addAction(android.content.Intent.ACTION_PACKAGE_ADDED)

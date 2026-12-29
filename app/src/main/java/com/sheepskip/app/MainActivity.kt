@@ -279,6 +279,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readDirectMarkDestination(intent: Intent?) {
+        if (intent?.getBooleanExtra("open_dns_filter", false) == true) {
+            com.sheepskip.app.ui.pages.DnsFilterEntry.open.value = true
+            intent.removeExtra("open_dns_filter")
+        }
         intent?.getLongExtra("open_learning_snapshot", 0L)?.takeIf { it > 0 }?.let { savedAt ->
             com.sheepskip.app.engine.LearningSnapshotStore.openSnapshot.value = savedAt
             intent.removeExtra("open_learning_snapshot")
@@ -454,6 +458,9 @@ private fun MainScreenContent(
     var showCompanionScope by rememberSaveable { mutableStateOf(false) }
     var showScopedService by rememberSaveable { mutableStateOf(false) }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showDns by rememberSaveable { mutableStateOf(false) }
+    val dnsOpenRequest by com.sheepskip.app.ui.pages.DnsFilterEntry.open.collectAsState()
+    LaunchedEffect(dnsOpenRequest) { if (dnsOpenRequest) { showDns = true; com.sheepskip.app.ui.pages.DnsFilterEntry.open.value = false } }
     var showHomeFaq by rememberSaveable { mutableStateOf(false) }
     var statementKind by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsNestedPage by remember { mutableStateOf(false) }
@@ -469,7 +476,7 @@ private fun MainScreenContent(
     LaunchedEffect(reviewLearning, openSnapshot) {
         if (reviewLearning != null || openSnapshot != null) {
             addRulePkg = null; detailApp = null; statementKind = null
-            showScopedService = false; showDiagnostics = false; showHomeFaq = false
+            showScopedService = false; showDiagnostics = false; showDns = false; showHomeFaq = false
             showCompanionScope = false; showAiAssistant = false; showSplashLabels = false; showSources = false; showCustom = false
             showReleaseNotes = false; settingsNestedPage = false
             tab = 2
@@ -517,7 +524,7 @@ private fun MainScreenContent(
      * 这里按层补上返回栈：对话框 → 二级页 → 首页 tab → 交给系统退出。
      */
     androidx.activity.compose.BackHandler(
-        enabled = showLearning || addRulePkg != null || detailApp != null || showCustom || showSources || showSplashLabels || showReleaseNotes || showAiAssistant || showCompanionScope || showScopedService || showDiagnostics || showHomeFaq || statementKind != null || tab != 0
+        enabled = showLearning || addRulePkg != null || detailApp != null || showCustom || showSources || showSplashLabels || showReleaseNotes || showAiAssistant || showCompanionScope || showScopedService || showDiagnostics || showDns || showHomeFaq || statementKind != null || tab != 0
     ) {
         when {
             snapshotAt != null -> snapshotAt = null
@@ -525,6 +532,7 @@ private fun MainScreenContent(
             detailApp != null -> detailApp = null
             statementKind != null -> statementKind = null
             showScopedService -> showScopedService = false
+            showDns -> showDns = false
             showDiagnostics -> showDiagnostics = false
             showHomeFaq -> showHomeFaq = false
             showCompanionScope -> showCompanionScope = false
@@ -644,7 +652,7 @@ private fun MainScreenContent(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .pointerInput(tab, detailApp, showLearning, showCustom, showSources, showSplashLabels, showReleaseNotes, showAiAssistant, showCompanionScope, showScopedService, showDiagnostics, showHomeFaq, statementKind) {
+            .pointerInput(tab, detailApp, showLearning, showCustom, showSources, showSplashLabels, showReleaseNotes, showAiAssistant, showCompanionScope, showScopedService, showDiagnostics, showDns, showHomeFaq, statementKind) {
                 detectTapGestures(onDoubleTap = { offset ->
                     if (offset.y <= statusHeightPx + 4.dp.toPx()) {
                         scrollScope.launch {
@@ -688,7 +696,7 @@ private fun MainScreenContent(
             val tabStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             AnimatedContent(
                 targetState = MainDestination(detailApp, showSplashLabels,
-                    extraPage = if (showHomeFaq) 9 else if (showDiagnostics) 8 else if (statementKind == "privacy") 5 else if (statementKind == "testing") 6 else if (statementKind != null) 7 else if (showScopedService) 4 else if (showCompanionScope) 3 else if (showAiAssistant) 2 else if (showReleaseNotes) 1 else if (showSources) 10 else if (showCustom) 11 else if (snapshotAt != null) 13 else if (showLearning) 12 else 0,
+                    extraPage = if (showDns) 14 else if (showHomeFaq) 9 else if (showDiagnostics) 8 else if (statementKind == "privacy") 5 else if (statementKind == "testing") 6 else if (statementKind != null) 7 else if (showScopedService) 4 else if (showCompanionScope) 3 else if (showAiAssistant) 2 else if (showReleaseNotes) 1 else if (showSources) 10 else if (showCustom) 11 else if (snapshotAt != null) 13 else if (showLearning) 12 else 0,
                     snapshotAt = snapshotAt, manualPkg = addRulePkg),
                 transitionSpec = {
                     subpageTransition((targetState.manualPkg != null || targetState.detail != null || targetState.splashLabels || targetState.extraPage != 0) &&
@@ -709,6 +717,8 @@ private fun MainScreenContent(
                         repo = repo,
                         onBack = { detailApp = null }
                     )
+                } else if (extraPage == 14) {
+                    com.sheepskip.app.ui.pages.DnsFilterPage(isCurrent = showDns, onBack = { showDns = false })
                 } else if (extraPage == 13) {
                     if (savedAt != null) com.sheepskip.app.ui.pages.SnapshotLearningPage(
                         settings, store, savedAt, isCurrent = snapshotAt == savedAt,
@@ -788,7 +798,8 @@ private fun MainScreenContent(
                                 onOpenScopedService = { showScopedService = true },
                                 onOpenStatement = { statementKind = it },
                                 onNestedPageChange = { settingsNestedPage = it },
-                                onOpenDiagnostics = { showDiagnostics = true })
+                                onOpenDiagnostics = { showDiagnostics = true },
+                                onOpenDns = { showDns = true })
                         }
                     }
                 }
@@ -796,7 +807,7 @@ private fun MainScreenContent(
         }
 
         val mainPage = addRulePkg == null && !showLearning && detailApp == null && !showCustom && !showSources && !showSplashLabels && !showReleaseNotes && !showAiAssistant &&
-            !showCompanionScope && !showScopedService && !showDiagnostics && !showHomeFaq &&
+            !showCompanionScope && !showScopedService && !showDiagnostics && !showDns && !showHomeFaq &&
             statementKind == null && !settingsNestedPage
         if (mainPage) {
             FloatingNavBar(

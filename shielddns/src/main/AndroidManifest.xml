@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 通知栏点击的中转 Activity：把用户送回羊跳跳主界面并打开 DNS 过滤页 -->
+        <activity
+            android:name="com.shielddns.android.DnsEntryActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 本地 DNS 过滤 VPN：只接管 DNS 流量，其余流量完全不走 VPN -->
+        <service
+            android:name="com.shielddns.android.DnsVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="本地 DNS 过滤代理" />
+        </service>
+    </application>
+</manifest>

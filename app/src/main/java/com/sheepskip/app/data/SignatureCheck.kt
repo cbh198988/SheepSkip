@@ -38,6 +38,13 @@ object SignatureCheck {
     internal const val LEGACY_CERT_SHA256 =
         "5919c40eb99184be7b65a2be0e9abd19889583163e82bae7d789b4997227eb5b"
 
+    /**
+     * 本 fork 的发布证书（fork 维护者生成的 RSA 4096 证书，SHA-256 见下）。
+     * fork 自签 APK 用这张证书；上游官方证书仍保留信任，便于同步上游代码。
+     */
+    internal const val FORK_CERT_SHA256 =
+        "f7c609d844605d9925ca9d6a010fc320e779802d6714337d27b849e9c8e14aee"
+
     /** apksigner 分级签名的分界点（verify 输出里的 minSdkVersion=33 / 24–32）。 */
     private const val TIER_SPLIT_SDK = 33
 
@@ -49,13 +56,15 @@ object SignatureCheck {
      */
     internal fun certTrusted(sdkInt: Int, current: Set<String>, history: Set<String>): Boolean =
         if (sdkInt >= TIER_SPLIT_SDK) {
-            current.contains(CURRENT_CERT_SHA256) ||
+            current.contains(FORK_CERT_SHA256) ||
+                current.contains(CURRENT_CERT_SHA256) ||
                 // 少数 ROM 在 13+ 仍退回分级签名里给低版本的旧证书；
                 // 只要轮换链里有新证书，就说明这是官方 lineage，不是随手重签。
                 (current.contains(LEGACY_CERT_SHA256) && history.contains(CURRENT_CERT_SHA256))
         } else {
             // 7.0–12 正常只可能读到旧证书；个别机型直接给新证书也放行。
-            current.contains(LEGACY_CERT_SHA256) || current.contains(CURRENT_CERT_SHA256)
+            current.contains(FORK_CERT_SHA256) ||
+                current.contains(LEGACY_CERT_SHA256) || current.contains(CURRENT_CERT_SHA256)
         }
 
     fun isOfficial(context: Context): Boolean = try {

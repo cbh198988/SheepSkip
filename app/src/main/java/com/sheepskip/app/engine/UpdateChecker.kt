@@ -44,7 +44,7 @@ object UpdateChecker {
      *
      * 换成别的地址时只改这一行；用户侧也可通过 [com.sheepskip.app.data.Settings.updateUrl] 覆盖。
      */
-    const val DEFAULT_UPDATE_URL = "https://www.daoqing.fun:2053/upload/sheepskip_update.json"
+    const val DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/cbh198988/SheepSkip/main/update/fork_update.json"
 
     @kotlinx.serialization.Serializable
     data class Result(
@@ -131,7 +131,7 @@ object UpdateChecker {
             .activeNetwork?.toString()
     }.getOrNull()
 
-    private const val GITHUB_MANIFEST = "https://raw.githubusercontent.com/Daoqingjun/SheepSkip/main/update/sheepskip_update.json"
+    private const val GITHUB_MANIFEST = "https://github.com/cbh198988/SheepSkip/raw/refs/heads/main/update/fork_update.json"
     internal fun manifestSources(url: String): List<DownloadSource> {
         if (url != DEFAULT_UPDATE_URL && url != GITHUB_MANIFEST &&
             url !in listOf("https://gh-proxy.com/$GITHUB_MANIFEST", "https://ghfast.top/$GITHUB_MANIFEST"))
@@ -228,6 +228,9 @@ object UpdateChecker {
             it.startsWith("https://github.com/Daoqingjun/SheepSkip/releases/download/") && it.endsWith(".apk")
         } ?: original.takeIf {
             it.startsWith("https://github.com/Daoqingjun/SheepSkip/releases/download/") && it.endsWith(".apk")
+        } ?: original.takeIf {
+            it.startsWith("https://github.com/cbh198988/SheepSkip/releases/download/") && it.endsWith(".apk")
+
         } ?: original.takeIf {
             // Only the official attachment naming contract is mapped; custom sources remain untouched.
             it == "https://www.daoqing.fun:2053/upload/sheepskip-${info.versionName}.apk" &&
