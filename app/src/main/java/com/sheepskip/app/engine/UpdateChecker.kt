@@ -44,6 +44,7 @@ object UpdateChecker {
      *
      * 换成别的地址时只改这一行；用户侧也可通过 [com.sheepskip.app.data.Settings.updateUrl] 覆盖。
      */
+    // fork（cbh198988/SheepSkip，集成 DNS 过滤）的更新清单，由 GitHub Actions 发版时自动更新。
     const val DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/cbh198988/SheepSkip/main/update/fork_update.json"
 
     @kotlinx.serialization.Serializable
@@ -102,6 +103,10 @@ object UpdateChecker {
         val u = (urlOverride ?: settings.updateUrl.ifEmpty { DEFAULT_UPDATE_URL }).trim()
         if (u.isEmpty()) {
             return Result(false, false, "未配置更新源")
+        }
+        // fork：屏蔽羊跳跳官方更新源（官方源装的一定是上游原版，不能用来更新本 fork）。
+        if (isUpstreamUpdateLink(u)) {
+            return Result(false, false, "已屏蔽羊跳跳官方更新源，本版本只从 fork 发布页更新")
         }
         if (!u.startsWith("https://") && !u.startsWith("http://")) {
             return Result(false, false, "更新源必须是 http(s) 链接")
@@ -174,6 +179,10 @@ object UpdateChecker {
                 RunLog.i("UPDATE 订阅地址已同步")
             }
             val dl = root.optString("url", "")
+            // fork：清单里的下载地址若指向羊跳跳官方渠道，直接拒绝，绝不下载上游原版。
+            if (isUpstreamUpdateLink(dl) || isUpstreamUpdateLink(root.optString("github_url", ""))) {
+                return Result(false, false, "更新清单指向羊跳跳官方渠道，已屏蔽")
+            }
             val size = root.optLong("size", 0L)
             val notes = root.optString("notes", "")
             if (remoteCode > localCode) {
@@ -222,30 +231,27 @@ object UpdateChecker {
      */
     internal data class DownloadSource(val label: String, val url: String)
 
-    internal fun downloadSources(info: Result): List<DownloadSource> {
-        val original = info.url.trim()
-        val github = info.githubUrl.takeIf {
-            it.startsWith("https://github.com/Daoqingjun/SheepSkip/releases/download/") && it.endsWith(".apk")
-        } ?: original.takeIf {
-            it.startsWith("https://github.com/Daoqingjun/SheepSkip/releases/download/") && it.endsWith(".apk")
-        } ?: original.takeIf {
-            it.startsWith("https://github.com/cbh198988/SheepSkip/releases/download/") && it.endsWith(".apk")
+    /** fork：羊跳跳官方更新/下载渠道（均为上游原版，禁止用于本 fork 的更新）。 */
+    private fun isUpstreamUpdateLink(url: String): Boolean {
+        val u = url.trim()
+        if (u.isEmpty()) return false
+        return u.contains("Daoqingjun/SheepSkip") || u.contains("daoqing.fun")
+    }
 
-        } ?: original.takeIf {
-            // Only the official attachment naming contract is mapped; custom sources remain untouched.
-            it == "https://www.daoqing.fun:2053/upload/sheepskip-${info.versionName}.apk" &&
-                info.versionName.matches(Regex("""[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?"""))
-        }?.let {
-            "https://github.com/Daoqingjun/SheepSkip/releases/download/v${info.versionName}/SheepSkip-${info.versionName}.apk"
-        }
+    internal fun downloadSources(info: Result): List<DownloadSource> {
+        // fork：只接受本 fork（cbh198988/SheepSkip）Releases 里的安装包，羊跳跳官方渠道一律不下载。
+        val original = info.url.trim()
+        val forkRelease = "https://github.com/cbh198988/SheepSkip/releases/download/"
+        val fork = original.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
+            ?: info.githubUrl.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
         return buildList {
-            if (github != null) {
-                add(DownloadSource("GitHub 加速", "https://gh-proxy.com/$github"))
-                add(DownloadSource("备用加速", "https://ghfast.top/$github"))
+            if (fork != null) {
+                add(DownloadSource("GitHub 加速", "https://gh-proxy.com/$fork"))
+                add(DownloadSource("备用加速", "https://ghfast.top/$fork"))
             }
-            if (original.startsWith("https://") || original.startsWith("http://"))
+            if (!isUpstreamUpdateLink(original) && (original.startsWith("https://") || original.startsWith("http://")))
                 add(DownloadSource("原下载源", original))
-            if (github != null) add(DownloadSource("GitHub 直连", github))
+            if (fork != null) add(DownloadSource("GitHub 直连", fork))
         }.distinctBy { it.url }
     }
 
