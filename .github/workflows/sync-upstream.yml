@@ -189,7 +189,7 @@ jobs:
         run: |
           set -o pipefail
           APK="dist/SheepSkip-${FORK_NAME}.apk"
-          NOTES="基于上游羊跳跳 ${BASE_NAME}（versionCode ${BASE_CODE}），集成 ShieldDNS 本地 DNS 过滤（设置 → 日志 → DNS 过滤）。"
+          NOTES="基于上游羊跳跳 ${BASE_NAME}（versionCode ${BASE_CODE}），集成 ShieldDNS 本地 DNS 过滤（底部「DNS」标签），内置更新已屏蔽羊跳跳官方更新源、只从本 fork 发布页更新。"
           {
             echo "GH_REPO=$GH_REPO HEAD=$(git rev-parse HEAD) APK=$APK"
             gh --version

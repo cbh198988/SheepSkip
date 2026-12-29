@@ -190,6 +190,80 @@ def patch_main_activity() -> None:
         patched.append(rel)
 
 
+# ------------------------------------------------------------------ MainActivity.kt（底部 DNS 标签）
+def patch_main_tabs() -> None:
+    """把 DNS 过滤集成到底部导航（「设置」左边第 6 个标签，盾牌图标 + 文字 DNS）。"""
+    rel = "app/src/main/java/com/sheepskip/app/MainActivity.kt"
+    t = read(rel)
+    orig = t
+
+    if "import androidx.compose.material.icons.filled.Shield" not in t:
+        anchor = "import androidx.compose.material.icons.filled.Settings\n"
+        if anchor in t:
+            t = t.replace(anchor, anchor + "import androidx.compose.material.icons.filled.Shield\n", 1)
+        else:
+            errors.append(f"{rel}: 找不到 Settings 图标 import")
+
+    if "val dnsList = rememberLazyListState()" not in t:
+        anchor = "    val recordsList = rememberLazyListState()\n"
+        if anchor in t:
+            t = t.replace(anchor, anchor + "    val dnsList = rememberLazyListState()\n", 1)
+        else:
+            errors.append(f"{rel}: 找不到 recordsList 滚动状态")
+
+    if 'NavTab("DNS",' not in t:
+        anchor = '        NavTab("记录", Icons.Filled.History),\n'
+        if anchor in t:
+            ins = ("        /*\n"
+                   "         * fork：DNS 过滤独立成底部第 6 个标签，放在「设置」左边。\n"
+                   "         * 盾牌图标 + 标签文字「DNS」，页面沿用 DnsFilterPage（tabMode = true）。\n"
+                   "         */\n"
+                   '        NavTab("DNS", Icons.Filled.Shield),\n')
+            t = t.replace(anchor, anchor + ins, 1)
+        else:
+            errors.append(f'{rel}: 找不到底部导航 NavTab("记录") 锚点')
+
+    if "tab == 4 -> dnsList.animateScrollToItem(0)" not in t:
+        old = "                                tab == 4 -> settingsScroll.animateScrollTo(0)\n"
+        if old in t:
+            new = ("                                tab == 4 -> dnsList.animateScrollToItem(0)\n"
+                   "                                tab == 5 -> settingsScroll.animateScrollTo(0)\n")
+            t = t.replace(old, new, 1)
+        else:
+            errors.append(f"{rel}: 找不到双击回顶的 tab == 4 -> settingsScroll 锚点")
+
+    if "4 -> com.sheepskip.app.ui.pages.DnsFilterPage(" not in t:
+        anchor = ("                            3 -> RecordsPage(settings, store, recordsList)\n"
+                  "                            else -> AboutPage(")
+        if anchor in t:
+            ins = ("                            3 -> RecordsPage(settings, store, recordsList)\n"
+                   "                            // fork：DNS 过滤作为独立标签页（底部第 6 项），无返回箭头\n"
+                   "                            4 -> com.sheepskip.app.ui.pages.DnsFilterPage(\n"
+                   "                                isCurrent = tab == 4 && !showDns,\n"
+                   "                                onBack = { tab = 0 },\n"
+                   "                                tabMode = true,\n"
+                   "                                scroll = dnsList\n"
+                   "                            )\n"
+                   "                            else -> AboutPage(")
+            t = t.replace(anchor, ins, 1)
+        else:
+            errors.append(f"{rel}: 找不到 when(tab) 的 RecordsPage 分支锚点")
+
+    if "                4 -> dnsList\n" not in t:
+        old = ("                3 -> recordsList\n"
+               "                else -> settingsScroll\n")
+        if old in t:
+            t = t.replace(old, ("                3 -> recordsList\n"
+                                "                4 -> dnsList\n"
+                                "                else -> settingsScroll\n"), 1)
+        else:
+            errors.append(f"{rel}: 找不到 CollapsingTitle 的滚动映射锚点")
+
+    if t != orig:
+        write(rel, t)
+        patched.append(rel)
+
+
 # ------------------------------------------------------------------ AboutPage.kt
 def patch_about_page() -> None:
     rel = "app/src/main/java/com/sheepskip/app/ui/pages/AboutPage.kt"
@@ -270,6 +344,7 @@ def patch_update_checker() -> None:
     t = read(rel)
     orig = t
 
+    # 1) 更新清单指向本 fork
     t = sub_regex(rel, t,
                   r'const val DEFAULT_UPDATE_URL = "[^"\n]*"',
                   f'const val DEFAULT_UPDATE_URL = "{FORK_MANIFEST}"',
@@ -280,17 +355,70 @@ def patch_update_checker() -> None:
                   f'private const val GITHUB_MANIFEST = "{FORK_MANIFEST_ALT}"',
                   "cbh198988/SheepSkip/raw/refs/heads/main/update/fork_update.json",
                   "GITHUB_MANIFEST")
-    rel_fork_dl = "https://github.com/cbh198988/SheepSkip/releases/download/"
-    if rel_fork_dl not in t:
-        # 在官方 release 下载前缀的校验后追加 fork 前缀，让 fork 包也走镜像加速
-        m = re.search(r'(\n[ \t]*\} \?: original\.takeIf \{\n)([ \t]*// Only the official attachment naming contract)', t)
-        if m:
-            ind = re.search(r'\n([ \t]*)\} \?: original', m.group(1)).group(1)
-            ins = (f"\n{ind}}} ?: original.takeIf {{\n"
-                   f"{ind}    it.startsWith(\"{rel_fork_dl}\") && it.endsWith(\".apk\")\n")
-            t = t[:m.start()] + ins + t[m.start():]
+
+    # 2) 屏蔽羊跳跳官方更新源（官方源装的一定是上游原版）：check() 入口拦截
+    if "已屏蔽羊跳跳官方更新源" not in t:
+        old = ('        if (u.isEmpty()) {\n'
+               '            return Result(false, false, "未配置更新源")\n'
+               '        }\n')
+        if old in t:
+            t = t.replace(old, old +
+                          '        // fork：屏蔽羊跳跳官方更新源（官方源装的一定是上游原版，不能用来更新本 fork）。\n'
+                          '        if (isUpstreamUpdateLink(u)) {\n'
+                          '            return Result(false, false, "已屏蔽羊跳跳官方更新源，本版本只从 fork 发布页更新")\n'
+                          '        }\n', 1)
         else:
-            errors.append(f"{rel}: 找不到 downloadSources 的官方 release 前缀判断")
+            errors.append(f"{rel}: 找不到 check() 的未配置更新源锚点")
+
+    # 3) 清单里的下载地址指向官方渠道也拒绝
+    if "更新清单指向羊跳跳官方渠道" not in t:
+        old = ('            val dl = root.optString("url", "")\n'
+               '            val size = root.optLong("size", 0L)\n')
+        if old in t:
+            t = t.replace(old, ('            val dl = root.optString("url", "")\n'
+                                '            // fork：清单里的下载地址若指向羊跳跳官方渠道，直接拒绝，绝不下载上游原版。\n'
+                                '            if (isUpstreamUpdateLink(dl) || isUpstreamUpdateLink(root.optString("github_url", ""))) {\n'
+                                '                return Result(false, false, "更新清单指向羊跳跳官方渠道，已屏蔽")\n'
+                                '            }\n'
+                                '            val size = root.optLong("size", 0L)\n'), 1)
+        else:
+            errors.append(f"{rel}: 找不到 checkSource() 的 url/size 锚点")
+
+    # 4) downloadSources 只认本 fork Releases 的安装包
+    if "只接受本 fork（cbh198988/SheepSkip）Releases" not in t:
+        head = "    internal fun downloadSources(info: Result): List<DownloadSource> {"
+        tail = "    internal fun copyDownload("
+        if head in t and tail in t:
+            a = t.index(head)
+            b = t.index(tail)
+            block = ('''    /** fork：羊跳跳官方更新/下载渠道（均为上游原版，禁止用于本 fork 的更新）。 */
+    private fun isUpstreamUpdateLink(url: String): Boolean {
+        val u = url.trim()
+        if (u.isEmpty()) return false
+        return u.contains("Daoqingjun/SheepSkip") || u.contains("daoqing.fun")
+    }
+
+    internal fun downloadSources(info: Result): List<DownloadSource> {
+        // fork：只接受本 fork（cbh198988/SheepSkip）Releases 里的安装包，羊跳跳官方渠道一律不下载。
+        val original = info.url.trim()
+        val forkRelease = "https://github.com/cbh198988/SheepSkip/releases/download/"
+        val fork = original.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
+            ?: info.githubUrl.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
+        return buildList {
+            if (fork != null) {
+                add(DownloadSource("GitHub 加速", "https://gh-proxy.com/$fork"))
+                add(DownloadSource("备用加速", "https://ghfast.top/$fork"))
+            }
+            if (!isUpstreamUpdateLink(original) && (original.startsWith("https://") || original.startsWith("http://")))
+                add(DownloadSource("原下载源", original))
+            if (fork != null) add(DownloadSource("GitHub 直连", fork))
+        }.distinctBy { it.url }
+    }
+
+''')
+            t = t[:a] + block + t[b:]
+        else:
+            errors.append(f"{rel}: 找不到 downloadSources / copyDownload 锚点")
 
     if t != orig:
         write(rel, t)
@@ -303,6 +431,7 @@ def main() -> int:
     patch_app_gradle()
     patch_skip_app()
     patch_main_activity()
+    patch_main_tabs()
     patch_about_page()
     patch_signature_check()
     patch_update_checker()

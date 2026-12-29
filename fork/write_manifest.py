@@ -32,9 +32,10 @@ except Exception:
 notes = (
     f"基于上游羊跳跳 {base_name}（versionCode {base_code}）\n"
     "1、合并上游最新代码与规则；\n"
-    "2、集成 ShieldDNS 本地 DNS 过滤（无需 root，设置 → 日志 → DNS 过滤 进入）：拦截规则、过滤订阅、自定义规则、按应用排除、查询日志、漏网域名观察。"
+    "2、集成 ShieldDNS 本地 DNS 过滤（无需 root，底部「DNS」标签或 设置 → DNS 过滤 进入）：拦截规则、过滤订阅、自定义规则、按应用排除、查询日志、漏网域名观察；\n"
+    "3、内置更新只从本 fork 发布页获取，已屏蔽羊跳跳官方更新源。"
 )
-if old_notes and base_code and base_code <= int(old.get("upstreamVersionCode") or 0):
+if old_notes and base_code and base_code <= int(old.get("upstreamVersionCode") or 0) and "底部「DNS」" in old_notes:
     # 同一上游版本的强制重发：沿用原说明
     notes = old_notes
 

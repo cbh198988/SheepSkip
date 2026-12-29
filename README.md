@@ -1,171 +1,62 @@
-<p align="center">
-  <img src="docs/images/home.jpg" width="240" alt="羊跳跳首页">
-  &nbsp;&nbsp;
-  <img src="docs/images/setting.jpg" width="240" alt="羊跳跳设置页">
-</p>
+<h1 align="center">羊跳跳 · SheepSkip · DNS 过滤版</h1>
 
-<h1 align="center">羊跳跳 · SheepSkip</h1>
-
-<p align="center"><b>开屏广告，一跳即走</b></p>
+<p align="center"><b>开屏广告，一跳即走；再加上本地 DNS 过滤</b></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-3da639?style=flat-square" alt="License: GPL-3.0-only"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square" alt="Android 7.0+">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-orange?style=flat-square" alt="arm64-v8a">
-  <img src="https://img.shields.io/badge/rules-GKD%20native-2f81f7?style=flat-square" alt="GKD native rules">
 </p>
 
 ---
 
-羊跳跳是一款借助无障碍服务实现模拟点击的自动化工具，帮助用户点击界面上的指定按钮，减少重复操作，节省用户的时间。
+本仓库是 [Daoqingjun/SheepSkip（羊跳跳）](https://github.com/Daoqingjun/SheepSkip) 的第三方 fork，只做两件事：**跟随上游自动同步**，以及在羊跳跳里**加入本地 DNS 过滤**。
 
-**兴趣使然，永久开源，免费使用。**
+## 关于羊跳跳
 
-启用规则后，羊跳跳会根据相应应用的规则自动执行点击。例如自动跳过应用的开屏广告与信息流广告，也会处理聊天软件中的查看原图、自动登录这类重复操作。
+跳过广告相关的全部功能——无障碍/Shizuku 自动化、GKD 规则引擎、规则订阅、跳过记录、界面与交互——**完全照搬自 [羊跳跳](https://github.com/Daoqingjun/SheepSkip)**，本仓库没有改动其核心逻辑。
 
-> **羊跳跳不是 GKD 官方应用**，与 GKD 项目无隶属关系。规则执行层内联了
-> [GKD](https://github.com/gkd-kit/gkd) v1.13.2 的源码并按 GPL-3.0 开源，详见 [上游说明](docs/UPSTREAM.md)。
+- 跳过广告用不了、跳过误触、规则问题：请去 **[羊跳跳项目](https://github.com/Daoqingjun/SheepSkip/issues) 反馈**，不要在本仓库提。
+- 感谢羊跳跳作者 **Daoqingjun** 的持续维护与开源，也感谢 [GKD](https://github.com/gkd-kit/gkd) 作者及规则订阅维护者。
 
-## 能处理什么
+## 本仓库新增了什么：本地 DNS 过滤
 
-- **开屏广告**：应用启动时的全屏广告与品牌启动页
-- **信息流与弹窗**：应用内的插屏、弹窗、列表推广位
-- **重复操作**：查看原图、自动登录、确认弹窗等固定流程
-- **无专属规则的应用**：由全局开屏规则兜底
-- **支付页与验证码页**：主动让路，不点击、不猜测
+在底部导航「设置」左边多了一个「DNS」标签页（设置页里也保留入口），集成自 **ShieldDNS** 的本地 DNS 过滤核心：通过系统 `VpnService` 只接管 DNS 流量，**不需要 root**，命中广告域名规则就直接拦截，其余流量不经过 VPN。
 
-## 安全与隐私
+- 一键开关；支持规则订阅、内置广告策略与自定义拦截/放行规则
+- 查询日志可查看每次放行/拦截，并能从日志直接加规则
+- 可按应用绕过，避免影响个别业务（如银行、支付、内网应用）
 
-识别与点击全程不读屏、不联网、不截图、不上传，无法看见用户界面的操作和文字，在支付场景还会主动静默、休眠规则。
+**优点**
 
-仅在窗口变化时按规则索引特定文案、控件 ID 与结构特征，用于判定是否命中；不持续读取界面全部文字，也不记录用户输入与操作。
+- 不用 root、不用 Shizuku，开启即用
+- 只接管 DNS，不代理全部流量，对网速影响很小
+- 域名级拦截对浏览器、内嵌 WebView、绝大多数 App 的广告域名都生效，和羊跳跳的「点跳过」互补
+- 规则可订阅更新、可自定义、可查看日志排查误拦截
 
-- 识别与点击都在本机完成，不向任何服务器发送界面内容
-- 规则、开关与记录只保存在本机，可导出文件自行备份
-- 联网仅用于获取规则订阅更新与版本检查，与识别、点击过程无关
+**缺点与局限**
 
-## 特性
+- 只能按域名拦截：广告与正常内容共用域名时可能误伤（可加放行规则）
+- 无法拦截已缓存、写死 IP 或走私有 DoH 的广告，也拦不住页面内动态加载的广告素材
+- 开启时系统状态栏会显示 VPN 图标（Android 使用 VPN 通道的机制），个别机型可能略增耗电
+- 少数 App 检测到 VPN 会限制使用，可用「按应用绕过」排除
+- 过滤效果取决于规则订阅的维护质量
 
-| 能力 | 说明 |
-|---|---|
-| 规则驱动 | 内置 GKD 原生格式规则库，按应用包名与页面条件匹配，不做无差别点击 |
-| 全局兜底 | 没有专属规则的应用，仍可由全局开屏规则处理 |
-| 应用级开关 | 逐个控制哪些应用启用跳过，白名单与暂停互不干扰 |
-| 动作保护 | 支付页、验证码页、未知金融页在动作提交前拦截，避免误触 |
-| 低功耗 | 事件驱动，静止不扫描，息屏时关闭无障碍事件订阅，无常驻轮询 |
-| 可观测 | 每次跳过记录命中规则、匹配耗时与实际动作，便于排查 |
-| 规则可扩展 | 支持导入订阅、本地自定义文案与单条规则编辑 |
+## 下载与更新
 
-## 界面预览
+- 到 [Releases](../../releases) 下载最新 APK（文件名形如 `SheepSkip-<版本>-dns.N.apk`）
+- 应用内更新检查指向本仓库的 `update/fork_update.json`，只会在本 fork 的发布版之间升级
+- 本 fork 使用自己的签名证书，与官方羊跳跳签名不同：**从官方版切过来（或切回去）需要先卸载重装**，本地数据会清空，建议先备份
 
-<p align="center">
-  <img src="docs/images/list.jpg" width="150" alt="应用列表">
-  <img src="docs/images/rules.jpg" width="150" alt="规则">
-  <img src="docs/images/history.jpg" width="150" alt="跳过记录">
-  <img src="docs/images/faq.jpg" width="150" alt="常见问题">
-</p>
-<p align="center"><sub>应用 · 规则 · 记录 · 常见问题</sub></p>
+## 上游同步与自动发布
 
-<p align="center">
-  <img src="docs/images/custom-rules.jpg" width="210" alt="自定义规则">
-  &nbsp;&nbsp;
-  <img src="docs/images/privilege.jpg" width="210" alt="特权服务">
-</p>
-<p align="center"><sub>自定义规则 · 特权服务</sub></p>
+仓库内置 GitHub Actions（`.github/workflows/sync-upstream.yml`）：
 
-<p align="center">
-  <img src="docs/images/recording.gif" width="210" alt="快照录制演示">
-</p>
-<p align="center"><sub>快照录制</sub></p>
-
-## 使用
-
-1. 安装并打开应用，按引导启用无障碍服务
-2. 在「应用」页确认需要跳过的应用处于开启状态
-3. 正常启动目标应用，命中规则时会自动点击跳过并记录
-
-首次使用建议保持默认设置：全局开屏规则默认开启，有专属规则的应用默认启用，其余按需打开。
-
-> 部分机型还需允许后台运行、关闭电池优化，否则服务会被系统回收。
-
-开不起来、跳不了、锁不住，先按[常见问题](docs/FAQ.md)的顺序排查一遍，各品牌的无障碍开启方式、后台保活与耗电说明都在里面。
-
-有任何问题，可以进Q群反馈：1132870600
-
-## 环境要求
-
-| 项 | 要求 |
-|---|---|
-| 运行 | Android 7.0（API 24）及以上，arm64-v8a |
-| 构建 | JDK 17、Android SDK Platform 37、Gradle Wrapper（随仓库提供） |
-
-## 构建
-
-```bash
-git clone https://github.com/Daoqingjun/SheepSkip.git
-cd SheepSkip
-
-# 指向本机 Android SDK
-echo "sdk.dir=/path/to/Android/Sdk" > local.properties
-
-./gradlew :app:assembleDebug
-```
-
-产物位于 `app/build/outputs/apk/debug/app-debug.apk`。首次构建需要联网下载依赖。
-
-没有配置发布证书时，构建使用本机默认调试密钥，可直接安装到自己的设备。
-维护者发布正式版还需补签签名轮换链，见 [发布流程](docs/RELEASE.md)。
-
-<details>
-<summary><b>项目结构</b></summary>
-
-```
-app/src/main/java/
-├── com/sheepskip/app/      本项目代码：界面、设置、记录、引擎调度、宿主适配
-│   ├── ui/                 Compose 界面
-│   ├── data/               设置、存储、运行记录
-│   ├── engine/             规则运行态、调度、动作保护
-│   ├── priv/               特权动作与自动化通道
-│   └── ai/                 规则辅助与录制
-└── li/gkd/                 内联的 GKD 源码（选择器、匹配、动作、订阅解析）
-app/src/main/assets/
-├── gkd.json5               内置规则库
-├── rules_brand.json        品牌专属规则
-├── rules_features.json5    功能规则
-└── open_source/            第三方许可证全文
-docs/                       软件简介、常见问题、开发记录、上游说明、发布流程
-```
-
-`li/gkd/` 保留上游原始包名，便于与上游逐文件比对；`com.sheepskip.app/` 全部为本项目代码。
-
-</details>
-
-## 文档
-
-| 文档 | 内容 |
-|---|---|
-| [软件简介](docs/INTRO.md) | 面向用户的功能、隐私与免责说明 |
-| [常见问题](docs/FAQ.md) | 各品牌开启无障碍、后台保活、跳不了怎么查 |
-| [开发记录](docs/DEVELOPMENT.md) | 工具链升级、UI 改版、引擎约束、ColorOS 适配 |
-| [上游说明](docs/UPSTREAM.md) | 内联的 GKD 代码范围、本项目所做修改、第三方组件 |
-| [发布流程](docs/RELEASE.md) | 版本号、签名轮换、打 tag、Release 与 GPL 合规检查 |
+1. 每 3 小时检查一次上游 `Daoqingjun/SheepSkip` 的 `main`
+2. 有更新就合并；若有冲突，冲突文件取上游版本，再由 `fork/apply_integration.py` 幂等重打 DNS 集成补丁
+3. 用 fork 证书签名构建 Release、发布新版本并更新更新清单；补丁锚点失效时工作流会直接失败，不会发出缺少 DNS 功能的包
 
 ## 许可证
 
-本项目以 **GPL-3.0-only** 发布，全文见 [LICENSE](LICENSE)。
-
-内联的 GKD 代码版权归 GKD 作者及贡献者所有，本项目自有代码版权归羊跳跳作者所有。
-分发二进制时须按 GPL-3.0 提供完整对应源码。
-
-内置规则库来自社区续更项目 [Lin-arm/GKD_subscription](https://github.com/Lin-arm/GKD_subscription)，
-规则订阅均来自互联网收集，产权归原作者所有。
-
-## 赞赏
-
-赞赏此项目：[Daoqingjun/sponsor](https://github.com/Daoqingjun/sponsor "点我赞赏")
-
-## 免责声明
-
-本应用仅供学习研究与测试，禁止商业化行为。使用本工具可能违反部分应用的服务条款，请自行判断风险；
-自动化效果取决于页面结构，不同系统版本与应用版本表现可能不同。
-作者不对因使用本工具产生的任何后果承担责任。
+本仓库沿用上游的 **GPL-3.0-only**，全文见 [LICENSE](LICENSE)。羊跳跳、内联的 GKD 代码与规则订阅版权归各自作者所有；
+本仓库的新增代码（`shielddns/`、`DnsFilterPage` 及集成脚本）同样以 GPL-3.0-only 发布。
