@@ -1,12 +1,12 @@
 {
   "_comment": "羊跳跳 fork（DNS 过滤版）更新清单，由 GitHub Actions 发版时自动重写，请勿手改。",
-  "versionCode": 0,
-  "versionName": "",
-  "url": "",
-  "size": 0,
-  "github_url": "",
-  "sha256": "",
-  "notes": "等待首次自动构建发布。",
-  "upstreamVersionName": "",
-  "upstreamVersionCode": 0
+  "versionCode": 2026122705,
+  "versionName": "2.6.204-dns.1",
+  "url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.204-dns.1/SheepSkip-2.6.204-dns.1.apk",
+  "size": 6202093,
+  "github_url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.204-dns.1/SheepSkip-2.6.204-dns.1.apk",
+  "sha256": "d2a2507edcb2cbdbbe4b8b296d2a21e5eca8059717391c271a452bbc1ea9ab47",
+  "notes": "基于上游羊跳跳 2.6.204（versionCode 2026122705）\n1、合并上游最新代码与规则；\n2、集成 ShieldDNS 本地 DNS 过滤（无需 root，设置 → 日志 → DNS 过滤 进入）：拦截规则、过滤订阅、自定义规则、按应用排除、查询日志、漏网域名观察。",
+  "upstreamVersionName": "2.6.204",
+  "upstreamVersionCode": 2026122705
 }
