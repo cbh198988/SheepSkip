@@ -94,8 +94,8 @@ class DnsVpnService : VpnService() {
          */
         private const val FOREIGN_PROBE_MAX = 2
 
-        /** 让位后多久回看一眼对方走了没有。 */
-        private const val YIELD_POLL_MS = 2_000L
+        /** 让位后多久回看一眼对方走了没有（5 秒一次，兼顾恢复速度与省电）。 */
+        private const val YIELD_POLL_MS = 5_000L
 
         /** 让位的最长等待：超时就放弃自动恢复，留通知让用户手动开。 */
         private const val FOREIGN_WAIT_MAX_MS = 15 * 60_000L
@@ -270,7 +270,7 @@ class DnsVpnService : VpnService() {
         /**
          * 让位给别的 VPN，并隔一会儿回看一眼它走了没有。
          *
-         * 用轮询 allNetworks（一次几十微秒，2 秒一问）而不是等 VPN 网络的 onLost 回调：
+         * 用轮询 allNetworks（一次几十微秒，5 秒一问）而不是等 VPN 网络的 onLost 回调：
          * VPN 网络不走普通请求的匹配路径，回调在很多 ROM 上根本不触发，会死等一个永远不会来的回调。
          * 另一个前提是进程不能死：撤销后服务退回前台待命（startYieldForeground），
          * 否则系统一收后台进程，定时器和重连逻辑全没了，同样是「等多久都不恢复」。
@@ -683,7 +683,7 @@ class DnsVpnService : VpnService() {
 
     private val notifTicker = object : Runnable {
         override fun run() {
-            if (!Stats.running) return
+            if (!Stats.running || !lastInteractive) return
             main.postDelayed(this, tickNotification())
         }
     }
@@ -697,8 +697,9 @@ class DnsVpnService : VpnService() {
             if (on) maybeAutoUpdate()
             if (!Stats.running) return
 
+            // 息屏时不刷新通知、也不保留定时任务；亮屏后立刻补刷一次。
             main.removeCallbacks(notifTicker)
-            main.post(notifTicker)
+            if (on) main.post(notifTicker)
         }
     }
 
