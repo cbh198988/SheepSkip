@@ -1,11 +1,14 @@
 package com.shielddns.android
 
+import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -43,7 +46,11 @@ class DnsPipeline(
 
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
 
-    private val forwardQueue: Int = FORWARD_QUEUE
+    private val forwardQueue: Int = FORWARD_QUEUE,
+
+    private val cacheFile: File? = null,
+
+    private val wallClock: () -> Long = { System.currentTimeMillis() }
 ) {
 
     companion object {
@@ -73,6 +80,10 @@ class DnsPipeline(
         private const val STALE_MS = 15_000L
 
         internal const val STALE_TTL_S = 30L
+
+        private const val DISK_FLUSH_DELAY_MS = 60_000L
+
+        private const val MAX_PERSISTED_TTL_MS = 3_600_000L
 
         internal fun cacheTtlSeconds(resp: ByteArray, minTtl: Int = 30): Int {
             if (resp.size < 12) return 0
@@ -106,6 +117,30 @@ class DnsPipeline(
     private val cache = ConcurrentHashMap<String, Entry>()
 
     private val cacheBytes = AtomicLong(0L)
+
+    private val cacheLock = Any()
+
+    private val cacheStore = cacheFile?.let { DnsCacheStore(it) }
+
+    private val diskDirty = AtomicBoolean(false)
+
+    private val diskFlushScheduled = AtomicBoolean(false)
+
+    private val diskGeneration = AtomicLong(0L)
+
+    @Volatile
+    private var diskClosed = false
+
+    private val diskExec: ScheduledThreadPoolExecutor? = cacheStore?.let {
+        ScheduledThreadPoolExecutor(
+            1,
+            ThreadFactory { r -> Thread(r, "dns-cache-disk").apply { isDaemon = true } }
+        ).apply {
+            executeExistingDelayedTasksAfterShutdownPolicy = false
+            continueExistingPeriodicTasksAfterShutdownPolicy = false
+            removeOnCancelPolicy = true
+        }
+    }
 
     private val pool: ThreadPoolExecutor = ThreadPoolExecutor(
         FORWARD_THREADS,
@@ -145,9 +180,90 @@ class DnsPipeline(
 
     private val probeGate = AtomicLong(0L)
 
+    init {
+        diskExec?.execute { loadDiskCache(diskGeneration.get()) }
+    }
+
     fun clearCache() {
-        cache.clear()
-        cacheBytes.set(0L)
+        diskGeneration.incrementAndGet()
+        synchronized(cacheLock) {
+            cache.clear()
+            cacheBytes.set(0L)
+        }
+        diskDirty.set(false)
+        val exec = diskExec ?: return
+        runCatching { exec.execute { cacheStore?.delete() } }
+    }
+
+    /** 立即把当前内存缓存写盘（不阻塞调用线程）。停防护/切换前调用，减少进程被杀时的缓存丢失。 */
+    fun flushCacheToDisk() {
+        if (diskClosed) return
+        val exec = diskExec ?: return
+        runCatching {
+            exec.execute {
+                if (diskClosed) return@execute
+                diskDirty.set(false)
+                runCatching { flushDiskCache() }
+            }
+        }
+    }
+
+    private fun loadDiskCache(gen: Long) {
+        val store = cacheStore ?: return
+        val records = store.load()
+        if (records.isEmpty()) return
+        if (diskGeneration.get() != gen || !cacheEnabled()) return
+        val nowWall = wallClock()
+        val now = nowMs()
+        synchronized(cacheLock) {
+            if (diskGeneration.get() != gen || !cacheEnabled()) return
+            for (r in records) {
+                val remaining = r.expiresAtWall - nowWall
+                if (remaining <= 0L) continue
+                val age = (nowWall - r.bornAtWall).coerceAtLeast(0L)
+                val born = now - age
+                val expires = now + remaining.coerceAtMost(MAX_PERSISTED_TTL_MS)
+                val e = Entry(r.payload, expires, born)
+                if (cache.putIfAbsent(r.key, e) == null) {
+                    cacheBytes.addAndGet(r.payload.size.toLong())
+                }
+            }
+        }
+        trimCache(now)
+    }
+
+    private fun flushDiskCache() {
+        val store = cacheStore ?: return
+        val gen = diskGeneration.get()
+        val now = nowMs()
+        val nowWall = wallClock()
+        val records = ArrayList<DnsCacheStore.Record>()
+        for ((key, e) in cache) {
+            if (records.size >= MAX_CACHE) break
+            val remaining = e.expires - now
+            if (remaining <= 0L) continue
+            val age = (now - e.born).coerceAtLeast(0L)
+            records.add(DnsCacheStore.Record(key, e.payload, nowWall + remaining, nowWall - age))
+        }
+        if (diskGeneration.get() != gen) return
+        store.save(records)
+    }
+
+    private fun markDiskDirty() {
+        if (diskClosed) return
+        val exec = diskExec ?: return
+        diskDirty.set(true)
+        if (!diskFlushScheduled.compareAndSet(false, true)) return
+        try {
+            exec.schedule({
+                diskFlushScheduled.set(false)
+                if (diskClosed) return@schedule
+                if (!diskDirty.getAndSet(false)) return@schedule
+                runCatching { flushDiskCache() }
+            }, DISK_FLUSH_DELAY_MS, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            diskFlushScheduled.set(false)
+        }
     }
 
     fun resetBreakerState() {
@@ -230,13 +346,27 @@ class DnsPipeline(
         } else {
             cacheBytes.addAndGet(e.payload.size.toLong())
         }
+        markDiskDirty()
     }
 
     private fun drop(key: String, e: Entry) {
         if (cache.remove(key, e)) cacheBytes.addAndGet(-e.payload.size.toLong())
     }
 
-    fun shutdown() = pool.shutdownNow()
+    fun shutdown() {
+        pool.shutdownNow()
+        val exec = diskExec ?: return
+        if (diskClosed) return
+        diskClosed = true
+        diskFlushScheduled.set(false)
+        if (diskDirty.getAndSet(false)) {
+            runCatching { exec.execute { runCatching { flushDiskCache() } } }
+        }
+        exec.shutdown()
+        runCatching {
+            if (!exec.awaitTermination(1_500L, TimeUnit.MILLISECONDS)) exec.shutdownNow()
+        }
+    }
 
     fun onPacket(buf: ByteArray, len: Int) {
         if (len < 28) return
