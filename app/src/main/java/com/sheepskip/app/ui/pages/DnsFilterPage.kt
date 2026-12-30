@@ -170,6 +170,9 @@ internal fun DnsFilterPage(
     val blocked = Stats.blocked.get()
     val cached = Stats.cached.get()
     val failed = Stats.failed.get()
+    val chainBlocked = Stats.cnameBlocked.get()
+    val staleServed = Stats.staleServed.get()
+    val upstreamFails = Stats.upstreamFails.get()
     val rules = Stats.rules
     val days = remember(tick) { DailyStats.snapshot(7) }
 
@@ -316,9 +319,19 @@ internal fun DnsFilterPage(
                     LSHorizontalDivider()
                     SettingRow(title = "已拦截", trailing = { Text("$blocked 次", fontSize = 14.sp, color = c.textSecondary) })
                     LSHorizontalDivider()
+                    SettingRow(title = "别名链拦截", trailing = { Text("$chainBlocked 次", fontSize = 14.sp, color = c.textSecondary) })
+                    LSHorizontalDivider()
                     SettingRow(title = "拦截率", trailing = { Text(Stats.blockRateText(), fontSize = 14.sp, color = c.textSecondary) })
                     LSHorizontalDivider()
                     SettingRow(title = "缓存命中", trailing = { Text("$cached 次", fontSize = 14.sp, color = c.textSecondary) })
+                    LSHorizontalDivider()
+                    SettingRow(
+                        title = "兜底应答",
+                        subtitle = "上游失败时用过期缓存顶替应答",
+                        trailing = { Text("$staleServed 次", fontSize = 14.sp, color = c.textSecondary) }
+                    )
+                    LSHorizontalDivider()
+                    SettingRow(title = "上游失败", trailing = { Text("$upstreamFails 次", fontSize = 14.sp, color = c.textSecondary) })
                     LSHorizontalDivider()
                     SettingRow(title = "运行时长", trailing = { Text(Stats.uptimeShort(), fontSize = 14.sp, color = c.textSecondary) })
                     LSHorizontalDivider()
