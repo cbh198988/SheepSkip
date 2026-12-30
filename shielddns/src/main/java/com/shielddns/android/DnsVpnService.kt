@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramSocket
@@ -528,7 +529,8 @@ class DnsVpnService : VpnService() {
             chainBlocks = { targets -> chainMatchTag(targets) },
             minTtl = { Prefs.dnsMinTtl },
             staleFallback = { Prefs.staleFallback },
-            onStale = { Stats.staleServed.incrementAndGet() }
+            onStale = { Stats.staleServed.incrementAndGet() },
+            cacheFile = File(cacheDir, "dns-cache.bin")
         )
         tcpProxy.onMessage = { msg, respond -> pipeline.onDnsMessage(msg, true, respond) }
         relay = TcpRelay(
@@ -889,8 +891,8 @@ class DnsVpnService : VpnService() {
         if (::relay.isInitialized) relay.clear()
         stopWatchingNetworks()
         if (::pipeline.isInitialized) {
-            pipeline.clearCache()
-
+            // 停防护前先把缓存落盘；内存缓存保留到服务销毁，下次启动/重启仍可复用
+            pipeline.flushCacheToDisk()
             pipeline.resetBreakerState()
         }
     }
