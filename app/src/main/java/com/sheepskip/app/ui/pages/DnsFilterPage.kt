@@ -603,10 +603,10 @@ internal fun DnsFilterPage(
                                 Spacer(Modifier.width(8.dp))
                                 Text(Stats.formatTime(e.time), fontSize = 11.sp, color = c.textTertiary)
                                 Spacer(Modifier.width(6.dp))
-                                if (e.blocked) TinyBadge("拦截")
-                                else if (e.failed) NeutralPill("失败", small = true)
-                                else TinyBadge("放行", color = c.neutralPillBg, textColor = c.neutralPillText)
-                                if (e.cached) { Spacer(Modifier.width(4.dp)); NeutralPill("缓存", small = true) }
+                                if (e.blocked) TinyBadge("拦截", color = androidx.compose.ui.graphics.Color(0xFFE5484D).copy(alpha = 0.14f), textColor = androidx.compose.ui.graphics.Color(0xFFE5484D))
+                                else if (e.failed) TinyBadge("失败", color = c.neutralPillBg, textColor = c.neutralPillText)
+                                else TinyBadge("放行")
+                                if (e.cached) { Spacer(Modifier.width(4.dp)); TinyBadge("缓存", color = c.neutralPillBg, textColor = c.neutralPillText) }
                             }
                         }
                     }
