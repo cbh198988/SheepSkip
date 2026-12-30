@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +112,7 @@ private fun toast(ctx: android.content.Context, msg: String) {
     android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun DnsFilterPage(
     isCurrent: Boolean,
@@ -136,6 +139,7 @@ internal fun DnsFilterPage(
     var customDraft by remember { mutableStateOf(Prefs.customRules) }
     var customMsg by remember { mutableStateOf("") }
     var logFilter by remember { mutableIntStateOf(0) }
+    var logActionHost by remember { mutableStateOf<String?>(null) }
 
     val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
@@ -565,38 +569,35 @@ internal fun DnsFilterPage(
             } else {
                 items(logs.items.size) { idx ->
                     val e = logs.items[idx]
-                    LSCard(Modifier.fillMaxWidth(), padding = 12.dp, radius = 16.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(e.host, fontSize = 14.sp, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val ruleOk = remember(e.host) { RuleActions.ruleFor(e.host, true) != null }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .then(
+                                if (ruleOk) Modifier.combinedClickable(
+                                    onClick = {},
+                                    onLongClick = { logActionHost = e.host }
+                                ) else Modifier
+                            )
+                    ) {
+                        LSCard(Modifier.fillMaxWidth(), padding = 10.dp, radius = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    e.host, fontSize = 13.sp, color = c.textPrimary,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 Text(Stats.formatTime(e.time), fontSize = 11.sp, color = c.textTertiary)
-                            }
-                            if (e.blocked) TinyBadge("拦截")
-                            else if (e.failed) NeutralPill("失败", small = true)
-                            else TinyBadge("放行", color = c.neutralPillBg, textColor = c.neutralPillText)
-                            if (e.cached) { Spacer(Modifier.width(6.dp)); NeutralPill("缓存", small = true) }
-                        }
-                        if (RuleActions.ruleFor(e.host, true) != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinePill(if (e.blocked) "已拦截" else "拦截此域名", onClick = {
-                                    val (next, result) = RuleActions.append(Prefs.customRules, RuleActions.ruleFor(e.host, true)!!)
-                                    Prefs.customRules = next
-                                    customDraft = next
-                                    DnsVpnService.reloadIfRunning(context)
-                                    toast(context, if (result is RuleActions.Result.Duplicate) "自定义规则里已存在" else "已写入自定义规则")
-                                }, small = true)
-                                OutlinePill("放行此域名", onClick = {
-                                    val (next, result) = RuleActions.append(Prefs.customRules, RuleActions.ruleFor(e.host, false)!!)
-                                    Prefs.customRules = next
-                                    customDraft = next
-                                    DnsVpnService.reloadIfRunning(context)
-                                    toast(context, if (result is RuleActions.Result.Added) "已写入放行规则" else "放行规则已存在")
-                                }, small = true)
+                                Spacer(Modifier.width(6.dp))
+                                if (e.blocked) TinyBadge("拦截")
+                                else if (e.failed) NeutralPill("失败", small = true)
+                                else TinyBadge("放行", color = c.neutralPillBg, textColor = c.neutralPillText)
+                                if (e.cached) { Spacer(Modifier.width(4.dp)); NeutralPill("缓存", small = true) }
                             }
                         }
                     }
-                    Spacer(Modifier.height(LsSpace.groupAfter))
+                    Spacer(Modifier.height(6.dp))
                 }
             }
     }
@@ -846,6 +847,41 @@ internal fun DnsFilterPage(
             onConfirm = {
                 observeStartedAt = System.currentTimeMillis()
                 observeCandidates = emptyList()
+            }
+        )
+    }
+
+    val actionHost = logActionHost
+    if (actionHost != null) {
+        val blockRule = RuleActions.ruleFor(actionHost, true)
+        val allowRule = RuleActions.ruleFor(actionHost, false)
+        LsAlertDialog(
+            onDismissRequest = { logActionHost = null },
+            title = { Text(actionHost, color = c.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Text("选择下面的操作会写入自定义规则并立即生效。", fontSize = 13.sp, color = c.textSecondary)
+            },
+            dismissButton = { Text("放行此域名", color = c.choicePillText) },
+            confirmButton = { Text("拦截此域名", color = c.accentText) },
+            onDismissClick = {
+                if (allowRule != null) {
+                    val (next, result) = RuleActions.append(Prefs.customRules, allowRule)
+                    Prefs.customRules = next
+                    customDraft = next
+                    DnsVpnService.reloadIfRunning(context)
+                    toast(context, if (result is RuleActions.Result.Added) "已写入放行规则" else "放行规则已存在")
+                }
+                logActionHost = null
+            },
+            onConfirm = {
+                if (blockRule != null) {
+                    val (next, result) = RuleActions.append(Prefs.customRules, blockRule)
+                    Prefs.customRules = next
+                    customDraft = next
+                    DnsVpnService.reloadIfRunning(context)
+                    toast(context, if (result is RuleActions.Result.Duplicate) "自定义规则里已存在" else "已写入自定义规则")
+                }
+                logActionHost = null
             }
         )
     }
