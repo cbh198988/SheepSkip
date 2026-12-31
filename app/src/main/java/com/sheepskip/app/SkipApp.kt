@@ -18,6 +18,7 @@ class SkipApp : Application() {
         super.onCreate()
         // Secondary guard must not initialize repositories, migrations or the recovery ledger.
         if (KeepAliveDiagnostics.processName(this).endsWith(":guard")) return
+        com.sheepskip.app.data.LastCrash.install(this)
         KeepAliveDiagnostics.record(this, "process_created")
         // DNS 过滤引擎的偏好（独立 SharedPreferences，不影响羊跳跳自身的设置）
         runCatching { com.shielddns.android.Prefs.ensureInit(this) }

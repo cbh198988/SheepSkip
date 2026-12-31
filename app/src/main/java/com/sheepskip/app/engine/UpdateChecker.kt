@@ -44,8 +44,7 @@ object UpdateChecker {
      *
      * 换成别的地址时只改这一行；用户侧也可通过 [com.sheepskip.app.data.Settings.updateUrl] 覆盖。
      */
-    // fork（cbh198988/SheepSkip，集成 DNS 过滤）的更新清单，由 GitHub Actions 发版时自动更新。
-    const val DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/cbh198988/SheepSkip/main/update/fork_update.json"
+    const val DEFAULT_UPDATE_URL = "https://www.daoqing.fun:2053/upload/sheepskip_update.json"
 
     @kotlinx.serialization.Serializable
     data class Result(
@@ -104,10 +103,6 @@ object UpdateChecker {
         if (u.isEmpty()) {
             return Result(false, false, "未配置更新源")
         }
-        // fork：屏蔽羊跳跳官方更新源（官方源装的一定是上游原版，不能用来更新本 fork）。
-        if (isUpstreamUpdateLink(u)) {
-            return Result(false, false, "已屏蔽羊跳跳官方更新源，本版本只从 fork 发布页更新")
-        }
         if (!u.startsWith("https://") && !u.startsWith("http://")) {
             return Result(false, false, "更新源必须是 http(s) 链接")
         }
@@ -136,7 +131,7 @@ object UpdateChecker {
             .activeNetwork?.toString()
     }.getOrNull()
 
-    private const val GITHUB_MANIFEST = "https://github.com/cbh198988/SheepSkip/raw/refs/heads/main/update/fork_update.json"
+    private const val GITHUB_MANIFEST = "https://raw.githubusercontent.com/Daoqingjun/SheepSkip/main/update/sheepskip_update.json"
     internal fun manifestSources(url: String): List<DownloadSource> {
         if (url != DEFAULT_UPDATE_URL && url != GITHUB_MANIFEST &&
             url !in listOf("https://gh-proxy.com/$GITHUB_MANIFEST", "https://ghfast.top/$GITHUB_MANIFEST"))
@@ -179,10 +174,6 @@ object UpdateChecker {
                 RunLog.i("UPDATE 订阅地址已同步")
             }
             val dl = root.optString("url", "")
-            // fork：清单里的下载地址若指向羊跳跳官方渠道，直接拒绝，绝不下载上游原版。
-            if (isUpstreamUpdateLink(dl) || isUpstreamUpdateLink(root.optString("github_url", ""))) {
-                return Result(false, false, "更新清单指向羊跳跳官方渠道，已屏蔽")
-            }
             val size = root.optLong("size", 0L)
             val notes = root.optString("notes", "")
             if (remoteCode > localCode) {
@@ -230,28 +221,27 @@ object UpdateChecker {
      * FileProvider 也已按这个目录配置好了（见 AndroidManifest）。
      */
     internal data class DownloadSource(val label: String, val url: String)
-
-    /** fork：羊跳跳官方更新/下载渠道（均为上游原版，禁止用于本 fork 的更新）。 */
-    private fun isUpstreamUpdateLink(url: String): Boolean {
-        val u = url.trim()
-        if (u.isEmpty()) return false
-        return u.contains("Daoqingjun/SheepSkip") || u.contains("daoqing.fun")
-    }
+    internal val lanzou = DownloadSource("蓝奏云（免 App 下载）", LanzouUpdate.SHARE)
 
     internal fun downloadSources(info: Result): List<DownloadSource> {
-        // fork：只接受本 fork（cbh198988/SheepSkip）Releases 里的安装包，羊跳跳官方渠道一律不下载。
         val original = info.url.trim()
-        val forkRelease = "https://github.com/cbh198988/SheepSkip/releases/download/"
-        val fork = original.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
-            ?: info.githubUrl.takeIf { it.startsWith(forkRelease) && it.endsWith(".apk") }
+        val releases = "https://github.com/Daoqingjun/SheepSkip/releases/download/"
+        val expected = "${releases}v${info.versionName}/SheepSkip-${info.versionName}.apk"
+        val official = (original == "https://www.daoqing.fun:2053/upload/sheepskip-${info.versionName}.apk" ||
+            original == expected) && LanzouUpdate.validVersion(info.versionName)
+        val github = listOf(info.githubUrl, original).firstOrNull {
+            it.startsWith(releases) && it.endsWith(".apk")
+        } ?: expected.takeIf { official }
         return buildList {
-            if (fork != null) {
-                add(DownloadSource("GitHub 加速", "https://gh-proxy.com/$fork"))
-                add(DownloadSource("备用加速", "https://ghfast.top/$fork"))
+            if (official) add(lanzou)
+            if (github != null) {
+                add(DownloadSource("GitHub 加速", "https://gh-proxy.com/$github"))
+                add(DownloadSource("备用加速", "https://ghfast.top/$github"))
+                if (official) add(DownloadSource("GitHub 直连", github))
             }
-            if (!isUpstreamUpdateLink(original) && (original.startsWith("https://") || original.startsWith("http://")))
+            if (original.startsWith("https://") || original.startsWith("http://"))
                 add(DownloadSource("原下载源", original))
-            if (fork != null) add(DownloadSource("GitHub 直连", fork))
+            if (!official && github != null) add(DownloadSource("GitHub 直连", github))
         }.distinctBy { it.url }
     }
 
@@ -298,7 +288,9 @@ object UpdateChecker {
             try {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 progress(DownloadProgress(0, info.sizeBytes, "连接${source.label}（10秒超时自动切换）"))
-                UpdateNetwork.open(source.url).use { response ->
+                val response = if (source == lanzou) LanzouUpdate.open(context, info.versionName)
+                    else UpdateNetwork.open(source.url)
+                response.use {
                     if (response.code != 200) throw IOException("HTTP ${response.code}")
                     val body = response.body ?: throw IOException("下载内容为空")
                     val length = body.contentLength()
