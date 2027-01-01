@@ -1,12 +1,12 @@
 {
   "_comment": "羊跳跳版本描述。每次发版更新 versionCode/versionName/url/size/sha256/github_url/notes；sub_url 控制订阅源地址。",
-  "versionCode": 2027010103,
-  "versionName": "2.6.219",
-  "url": "https://www.daoqing.fun:2053/upload/sheepskip-2.6.219.apk",
-  "size": 6181294,
+  "versionCode": 2027010202,
+  "versionName": "2.6.226",
+  "url": "https://www.daoqing.fun:2053/upload/sheepskip-2.6.226.apk",
+  "size": 6209966,
   "changelog": "https://www.daoqing.fun:2053/upload/sheepskip-changelog.txt",
   "sub_url": "https://gkd-subscription-667.pages.dev/gkd.json5",
-  "github_url": "https://github.com/Daoqingjun/SheepSkip/releases/download/v2.6.219/SheepSkip-2.6.219.apk",
-  "sha256": "1805fb35d477b945b5b0d6e2b5bcb1c25ce1cb61c599c4f5b76159fdc99fd8e3",
-  "notes": "一、功能优化\n1、优化红果、公众号文章点击广告的规则执行链路，减少无效查询和额外开销，提升速度，降低功耗。\n2、优化开屏广告全局以及内置规则的执行层级，一个控件存在多条相同规则时，只执行1次，避免抢点。\n3、检查更新新增网盘地址，更新下载更顺畅。\n4、优化无线adb、shizuku、root断开后的逻辑，自动恢复原有状态，避免重复操作。\n5、清理辅助源中失效的规则，避免影响正常规则的执行。\n二、问题修复\n1、修复特权服务下被断开导致服务异常关闭的问题。\n2、修复规则类别启用条数显示错误的问题。\n3、修复极端场景下，进程恢复后又异常崩溃的问题。\n4、修复红果2个场景会自动上滑的问题。\n5、修复规则页有概率异常闪退的问题。\n6、修复常驻状态栏通知划走后运行异常的问题。"
+  "github_url": "https://github.com/Daoqingjun/SheepSkip/releases/download/v2.6.226/SheepSkip-2.6.226.apk",
+  "sha256": "2bf3c1de1d262f49434f6aa8fed9acca8faf9537dacdcb721cc4ab1cdb9bed38",
+  "notes": "一、功能优化\n1、安卓13以上使用新接口，兼容智能分辨率的机型，不再坐标错位。\n2、优化关闭adb调试后，特权服务不再自动断开，由本地服务自动接管。\n3、无障碍悬浮窗无法使用时，新增自动申请普通悬浮窗权限。\n二、问题修复\n1、修复断开无线adb后，特权服务异常断开问题。\n2、修复部分机型连接shizuku异常失败的问题。\n3、修复小米机型授权wss失败的问题。"
 }
