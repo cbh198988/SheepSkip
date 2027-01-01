@@ -1,12 +1,12 @@
 {
   "_comment": "羊跳跳 fork（DNS 过滤版）更新清单，由 GitHub Actions 发版时自动重写，请勿手改。",
-  "versionCode": 2027010103,
-  "versionName": "2.6.219-dns.1",
-  "url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.219-dns.1/SheepSkip-2.6.219-dns.1.apk",
-  "size": 6256021,
-  "github_url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.219-dns.1/SheepSkip-2.6.219-dns.1.apk",
-  "sha256": "94bab02e965b63c2058c2d1d8f4353ba18b62c22237aa58200f7882d4ef1f685",
-  "notes": "基于上游羊跳跳 2.6.219（versionCode 2027010103）\n1、合并上游最新代码与规则；\n2、集成 ShieldDNS 本地 DNS 过滤（无需 root，底部「DNS」标签或 设置 → DNS 过滤 进入）：拦截规则、过滤订阅、自定义规则、按应用排除、查询日志、漏网域名观察；\n3、内置更新只从本 fork 发布页获取，已屏蔽羊跳跳官方更新源。",
-  "upstreamVersionName": "2.6.219",
-  "upstreamVersionCode": 2027010103
+  "versionCode": 2027010202,
+  "versionName": "2.6.226-dns.1",
+  "url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.226-dns.1/SheepSkip-2.6.226-dns.1.apk",
+  "size": 6289917,
+  "github_url": "https://github.com/cbh198988/SheepSkip/releases/download/v2.6.226-dns.1/SheepSkip-2.6.226-dns.1.apk",
+  "sha256": "cbc514f7a92f597f558121ab2e2dbe16b97a66480a077e9c9b762485b08b5a9a",
+  "notes": "基于上游羊跳跳 2.6.226（versionCode 2027010202）\n1、合并上游最新代码与规则；\n2、集成 ShieldDNS 本地 DNS 过滤（无需 root，底部「DNS」标签或 设置 → DNS 过滤 进入）：拦截规则、过滤订阅、自定义规则、按应用排除、查询日志、漏网域名观察；\n3、内置更新只从本 fork 发布页获取，已屏蔽羊跳跳官方更新源。",
+  "upstreamVersionName": "2.6.226",
+  "upstreamVersionCode": 2027010202
 }
