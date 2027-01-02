@@ -163,18 +163,23 @@ class TcpRelay(
                 val r = c.feed(payload)
                 if (r != null) {
                     conn.sniDone = true
-                    val label = r.sni.ifEmpty { if (r.ech) "(ech)" else "(unknown)" }
-                    onSni?.invoke(label, r.ech)
-                    if (blockPolicy?.invoke(r.sni, r.ech, false) == true) {
-                        onBlock?.invoke(label)
-                        blockConnection(conn, key)
-                        return
+                    conn.sniCollector = null
+                    if (r.sni.isNotEmpty() || r.ech) {
+                        val label = r.sni.ifEmpty { "(ech)" }
+                        onSni?.invoke(label, r.ech)
+                        if (blockPolicy?.invoke(r.sni, r.ech, false) == true) {
+                            onBlock?.invoke(label)
+                            blockConnection(conn, key)
+                            return
+                        }
                     }
                 } else if (c.size >= 6 && !c.looksLikeTls()) {
                     conn.sniDone = true
+                    conn.sniCollector = null
                 } else if (c.overflowed) {
                     // 超长/填充 ClientHello 不允许静默放行，SNI 拦截开启时按不明证书直接阻断。
                     conn.sniDone = true
+                    conn.sniCollector = null
                     if (blockPolicy?.invoke("", false, true) == true) {
                         onBlock?.invoke("(oversize ClientHello)")
                         blockConnection(conn, key)
