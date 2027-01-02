@@ -64,7 +64,7 @@ object SniParser {
         var sni: String? = null
         var ech = false
         while (p + 4 <= extEnd) {
-            val type = u16(hs, p, end) ?: return null
+            val type = u16(hs, p, extEnd) ?: return null
             val len = u16(hs, p + 2, extEnd) ?: return null
             val dataStart = p + 4
             val dataEnd = dataStart + len
