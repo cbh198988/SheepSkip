@@ -17,6 +17,7 @@ class TcpRelay(
         private const val MAX_CONN = 300
         private const val MAX_PENDING = 8
         private const val READ_CHUNK = 1400
+        private const val MSS = 1460
 
         private const val WINDOW_WAIT_MS = 5_000L
     }
@@ -50,6 +51,10 @@ class TcpRelay(
 
         var zeroWinSent = false
 
+        var clientFin = false
+
+        var outShutdown = false
+
         val lock = java.lang.Object()
 
         @Volatile
@@ -72,7 +77,8 @@ class TcpRelay(
 
     var onRelayError: ((target: String, reason: String) -> Unit)? = null
 
-    var blockPolicy: ((host: String) -> Boolean)? = null
+    /** 返回 true 时阻断连接；overflow 表示 ClientHello 超过收集上限，ech 表示外层 SNI 是假名。 */
+    var blockPolicy: ((host: String, ech: Boolean, overflow: Boolean) -> Boolean)? = null
 
     var onBlock: ((String) -> Unit)? = null
 
@@ -115,7 +121,7 @@ class TcpRelay(
 
             reply(
                 conn, DnsPackets.TCP_SYN or DnsPackets.TCP_ACK, isn, conn.clientNext,
-                ByteArray(0), MAX_PENDING * READ_CHUNK
+                ByteArray(0), MAX_PENDING * READ_CHUNK, MSS
             )
             openSocket(conn, key)
             return
@@ -143,84 +149,106 @@ class TcpRelay(
             close(conn, key)
             return
         }
-        if (isFin) {
 
-            reply(
-                conn, DnsPackets.TCP_FIN or DnsPackets.TCP_ACK, conn.serverSeq,
-                conn.clientAcked + 1, ByteArray(0), ackWindow(conn)
-            )
-            conn.serverSeq += 1
-            close(conn, key)
-            return
-        }
-
-        if (seg.payload.isEmpty()) return
-
-        if (seg.seq != conn.clientNext) {
-            reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), ackWindow(conn))
-            return
-        }
-
-        if (conn.targetPort == 443 && !conn.sniDone) {
-
-            val c = conn.sniCollector ?: SniParser.Collector().also { conn.sniCollector = it }
-            val r = c.feed(seg.payload)
-            if (r != null) {
-                conn.sniDone = true
-                onSni?.invoke(r.sni, r.ech)
-
-                if (blockPolicy?.invoke(r.sni) == true) {
-                    onBlock?.invoke(r.sni)
-                    conn.closed = true
-                    conns.remove(key, conn)
-                    reply(conn, DnsPackets.TCP_RST or DnsPackets.TCP_ACK,
-                        conn.serverSeq, conn.clientNext)
-                    runCatching { conn.socket?.close() }
-                    return
-                }
-            } else if (c.size >= 6 && !c.looksLikeTls()) {
-                conn.sniDone = true
-            } else if (c.overflowed) {
-                conn.sniDone = true
+        val payload = seg.payload
+        if (payload.isNotEmpty()) {
+            if (seg.seq != conn.clientNext) {
+                reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), ackWindow(conn))
+                return
             }
+
+            if (conn.targetPort == 443 && !conn.sniDone) {
+
+                val c = conn.sniCollector ?: SniParser.Collector().also { conn.sniCollector = it }
+                val r = c.feed(payload)
+                if (r != null) {
+                    conn.sniDone = true
+                    val label = r.sni.ifEmpty { if (r.ech) "(ech)" else "(unknown)" }
+                    onSni?.invoke(label, r.ech)
+                    if (blockPolicy?.invoke(r.sni, r.ech, false) == true) {
+                        onBlock?.invoke(label)
+                        blockConnection(conn, key)
+                        return
+                    }
+                } else if (c.size >= 6 && !c.looksLikeTls()) {
+                    conn.sniDone = true
+                } else if (c.overflowed) {
+                    // 超长/填充 ClientHello 不允许静默放行，SNI 拦截开启时按不明证书直接阻断。
+                    conn.sniDone = true
+                    if (blockPolicy?.invoke("", false, true) == true) {
+                        onBlock?.invoke("(oversize ClientHello)")
+                        blockConnection(conn, key)
+                        return
+                    }
+                }
+            }
+
+            var accepted = false
+            var schedule = false
+            var winNow = 0
+            synchronized(conn.lock) {
+                val s = conn.socket
+                if (conn.ready && s != null) {
+                    if (conn.outQ.size < MAX_PENDING) {
+                        conn.outQ.addLast(payload)
+                        accepted = true
+                        if (!conn.draining) {
+                            conn.draining = true
+                            schedule = true
+                        }
+                    }
+                } else if (conn.pending.size < MAX_PENDING) {
+
+                    conn.pending.addLast(payload)
+                    accepted = true
+                }
+                if (accepted) {
+
+                    conn.clientNext = seg.seq + payload.size
+                    conn.clientAcked = conn.clientNext
+                    if (isFin) {
+                        // FIN 占一个序号，等数据真正写入目标并 shutdownOutput 后再走半关闭。
+                        conn.clientNext += 1
+                        conn.clientAcked = conn.clientNext
+                        conn.clientFin = true
+                        if (conn.ready && s != null && !conn.draining) {
+                            conn.draining = true
+                            schedule = true
+                        }
+                    }
+                }
+                winNow = ackWindowLocked(conn)
+                if (winNow == 0) conn.zeroWinSent = true
+            }
+
+            if (!accepted) {
+                reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), winNow)
+                return
+            }
+
+            reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), winNow)
+            if (schedule) writePool.execute { drainLoop(conn, key) }
+            return
         }
 
-        var accepted = false
-        var schedule = false
-        var winNow = 0
-        synchronized(conn.lock) {
-            val s = conn.socket
-            if (conn.ready && s != null) {
-                if (conn.outQ.size < MAX_PENDING) {
-                    conn.outQ.addLast(seg.payload)
-                    accepted = true
-                    if (!conn.draining) {
+        if (isFin) {
+            var schedule = false
+            synchronized(conn.lock) {
+                if (!conn.clientFin && seg.seq == conn.clientNext) {
+                    conn.clientNext += 1
+                    conn.clientAcked = conn.clientNext
+                    conn.clientFin = true
+                    if (conn.ready && conn.socket != null && !conn.draining) {
                         conn.draining = true
                         schedule = true
                     }
                 }
-            } else if (conn.pending.size < MAX_PENDING) {
-
-                conn.pending.addLast(seg.payload)
-                accepted = true
             }
-            if (accepted) {
-
-                conn.clientNext = seg.seq + seg.payload.size
-                conn.clientAcked = conn.clientNext
-            }
-            winNow = ackWindowLocked(conn)
-        }
-
-        if (!accepted) {
-            if (winNow == 0) conn.zeroWinSent = true
-            reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), winNow)
+            reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), ackWindow(conn))
+            if (schedule) writePool.execute { drainLoop(conn, key) }
             return
         }
 
-        if (winNow == 0) conn.zeroWinSent = true
-        reply(conn, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked, ByteArray(0), winNow)
-        if (schedule) writePool.execute { drainLoop(conn, key) }
     }
 
     private fun noteAck(conn: Conn, seg: DnsPackets.TcpSegment, isAck: Boolean) {
@@ -244,7 +272,16 @@ class TcpRelay(
             } catch (e: Exception) {
                 false
             }
-            if (!protected) onRelayError?.invoke(target, "protect=false")
+            if (!protected) {
+                onRelayError?.invoke(target, "protect=false")
+                onConnect?.invoke(false)
+                conn.closed = true
+                synchronized(conn.lock) { conn.lock.notifyAll() }
+                conns.remove(key, conn)
+                reply(conn, DnsPackets.TCP_RST or DnsPackets.TCP_ACK, conn.serverSeq, conn.clientAcked)
+                runCatching { s.close() }
+                return@Thread
+            }
             try {
                 s.tcpNoDelay = true
                 s.connect(
@@ -269,6 +306,7 @@ class TcpRelay(
                     for (chunk in batch) out.write(chunk)
                     out.flush()
                 }
+                var needShutdown = false
                 synchronized(conn.lock) {
 
                     if (conn.zeroWinSent) {
@@ -278,7 +316,12 @@ class TcpRelay(
                             ByteArray(0), ackWindowLocked(conn)
                         )
                     }
+                    if (conn.clientFin && !conn.outShutdown) {
+                        conn.outShutdown = true
+                        needShutdown = true
+                    }
                 }
+                if (needShutdown) runCatching { s.shutdownOutput() }
                 pump(conn, s, key)
             } catch (e: Exception) {
                 onConnect?.invoke(false)
@@ -394,7 +437,10 @@ class TcpRelay(
             }
         }
 
+        var needShutdown = false
+        var shutdownSocket: Socket? = null
         synchronized(conn.lock) {
+            // 队列已排空：先补窗口更新，再处理客户端半关闭（shutdownOutput 只发一次）。
             if (!conn.closed && conn.zeroWinSent) {
                 conn.zeroWinSent = false
                 reply(
@@ -402,6 +448,18 @@ class TcpRelay(
                     ByteArray(0), ackWindowLocked(conn)
                 )
             }
+            if (!conn.closed && conn.clientFin && !conn.outShutdown && conn.ready) {
+                val s = conn.socket
+                if (s != null) {
+                    conn.outShutdown = true
+                    needShutdown = true
+                    shutdownSocket = s
+                }
+            }
+        }
+        if (needShutdown) {
+            val s = shutdownSocket ?: return
+            runCatching { s.shutdownOutput() }.onFailure { abort(conn, key, "shutdown-output") }
         }
     }
 
@@ -418,14 +476,23 @@ class TcpRelay(
         seq: Int,
         ack: Int,
         payload: ByteArray = ByteArray(0),
-        window: Int = 65535
+        window: Int = 65535,
+        mss: Int = 0
     ) {
         val seg = DnsPackets.TcpSegment(
             srcIp = conn.targetIp, dstIp = conn.clientIp,
             srcPort = conn.targetPort, dstPort = conn.clientPort,
-            seq = seq, ack = ack, flags = flags, payload = payload, window = window
+            seq = seq, ack = ack, flags = flags, payload = payload, window = window,
+            mss = mss
         )
         deliver(DnsPackets.wrapTcp(seg))
+    }
+
+    private fun blockConnection(conn: Conn, key: Long) {
+        conn.closed = true
+        conns.remove(key, conn)
+        reply(conn, DnsPackets.TCP_RST or DnsPackets.TCP_ACK, conn.serverSeq, conn.clientNext)
+        runCatching { conn.socket?.close() }
     }
 
     private fun abort(conn: Conn, key: Long, reason: String) {
