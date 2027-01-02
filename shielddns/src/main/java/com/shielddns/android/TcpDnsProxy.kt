@@ -21,10 +21,17 @@ class TcpDnsProxy(
 
         /** 保留最近若干条已完成查询，覆盖流水线下多条在途响应的重传回放。 */
         private const val MAX_REPLAY = 8
+
+        /** 单连接回放缓存总字节预算；超过预算时淘汰最旧条目。 */
+        private const val MAX_REPLAY_BYTES = 32 * 1024
+
+        /** 超过 4KB 的大响应不进入回放缓存，避免每条连接常驻大块内存。 */
+        private const val MAX_REPLAY_RESPONSE = 4 * 1024
     }
 
     private class Replay(
-        val reqFrame: ByteArray,
+        val reqSeq: Int,
+        val reqLen: Int,
         val respFrame: ByteArray,
         val seq: Int
     )
@@ -35,6 +42,8 @@ class TcpDnsProxy(
         var buf: MsgBuf = MsgBuf(),
         var lastActive: Long = System.currentTimeMillis()
     ) {
+        /** conn.buf 中第一个字节对应的客户端序号。 */
+        var bufSeq: Int = clientNext
         var pending = 0
 
         var clientFin = false
@@ -43,16 +52,32 @@ class TcpDnsProxy(
 
         var closed = false
 
-        /** 最近若干条已完成的查询（带 2 字节长度前缀），按完成顺序环形保留，用于重传回放。 */
+        /** 最近若干条已完成查询的响应，按完成顺序环形保留，用于重传回放；请求只保留序号区间。 */
         val replays = ArrayDeque<Replay>()
 
+        var replayBytes = 0
+            private set
+
         fun rememberReplay(replay: Replay) {
-            if (replays.size >= MAX_REPLAY) replays.removeFirst()
+            val cost = replay.respFrame.size
+            if (cost > MAX_REPLAY_RESPONSE || cost > MAX_REPLAY_BYTES) return
+            while (replays.isNotEmpty() &&
+                (replays.size >= MAX_REPLAY || replayBytes + cost > MAX_REPLAY_BYTES)
+            ) {
+                replayBytes -= replays.removeFirst().respFrame.size
+            }
             replays.addLast(replay)
+            replayBytes += cost
         }
 
-        fun findReplay(payload: ByteArray): Replay? =
-            replays.lastOrNull { it.reqFrame.contentEquals(payload) }
+        fun findReplays(startSeq: Int, endSeq: Int): List<Replay> {
+            if (replays.isEmpty()) return emptyList()
+            val out = ArrayList<Replay>(2)
+            for (r in replays) {
+                if (r.reqSeq < endSeq && startSeq < r.reqSeq + r.reqLen) out.add(r)
+            }
+            return out
+        }
     }
 
     private class MsgBuf {
@@ -141,14 +166,20 @@ class TcpDnsProxy(
 
         if (seg.payload.isNotEmpty()) {
             if (seg.seq != conn.clientNext) {
-                val replay = synchronized(conn) {
-                    if (seg.seq < conn.clientNext) conn.findReplay(seg.payload) else null
+                val replays = synchronized(conn) {
+                    if (seg.seq < conn.clientNext) {
+                        conn.findReplays(seg.seq, seg.seq + seg.payload.size)
+                    } else {
+                        emptyList()
+                    }
                 }
-                if (replay != null) {
+                if (replays.isNotEmpty()) {
                     log("tcp: 回放最近应答 seq=${seg.seq}")
                     synchronized(conn) {
                         if (!conn.closed) {
-                            sendFramed(seg, conn, replay.respFrame, replay.seq, advance = false)
+                            for (r in replays) {
+                                sendFramed(seg, conn, r.respFrame, r.seq, advance = false)
+                            }
                         }
                     }
                     return
@@ -160,6 +191,7 @@ class TcpDnsProxy(
                 return
             }
             conn.clientNext = seg.seq + seg.payload.size
+            if (conn.buf.size == 0) conn.bufSeq = seg.seq
             conn.buf.append(seg.payload)
 
             synchronized(conn) {
@@ -224,6 +256,7 @@ class TcpDnsProxy(
         // 这里依赖该规则，不按连接串行等待上一条 respond。
         while (true) {
             val msg: ByteArray
+            val frameSeq: Int
             synchronized(conn) {
                 if (conn.closed || conn.buf.size < 2) return
                 val msgLen = conn.buf.u16at(0)
@@ -231,6 +264,7 @@ class TcpDnsProxy(
 
                     log("tcp: 长度前缀异常 $msgLen，断开该连接")
                     conn.buf.clear()
+                    conn.bufSeq = conn.clientNext
                     conn.closed = true
                     conns.remove(key, conn)
                     send(
@@ -243,11 +277,13 @@ class TcpDnsProxy(
                     return
                 }
                 if (conn.buf.size < 2 + msgLen) return
+                frameSeq = conn.bufSeq
                 msg = conn.buf.copyRange(2, 2 + msgLen)
                 conn.buf.drop(2 + msgLen)
+                conn.bufSeq += 2 + msgLen
                 conn.pending++
             }
-            dispatch(seg, conn, key, msg)
+            dispatch(seg, conn, key, msg, frameSeq)
         }
     }
 
@@ -255,24 +291,25 @@ class TcpDnsProxy(
         seg: DnsPackets.TcpSegment,
         conn: Conn,
         key: Long,
-        msg: ByteArray
+        msg: ByteArray,
+        reqSeq: Int
     ) {
         val handler = onMessage
         if (handler == null) {
-            completeQuery(seg, conn, key, msg, ByteArray(0))
+            completeQuery(seg, conn, key, msg, reqSeq, ByteArray(0))
             return
         }
         val done = AtomicBoolean(false)
         val cb: (ByteArray) -> Unit = { resp ->
             if (done.compareAndSet(false, true)) {
-                completeQuery(seg, conn, key, msg, resp)
+                completeQuery(seg, conn, key, msg, reqSeq, resp)
             }
         }
         try {
             handler(msg, cb)
         } catch (_: Throwable) {
             if (done.compareAndSet(false, true)) {
-                completeQuery(seg, conn, key, msg, ByteArray(0))
+                completeQuery(seg, conn, key, msg, reqSeq, ByteArray(0))
             }
         }
     }
@@ -282,6 +319,7 @@ class TcpDnsProxy(
         conn: Conn,
         key: Long,
         msg: ByteArray,
+        reqSeq: Int,
         resp: ByteArray
     ) {
         synchronized(conn) {
@@ -292,11 +330,7 @@ class TcpDnsProxy(
                     framed[1] = resp.size.toByte()
                     System.arraycopy(resp, 0, framed, 2, resp.size)
 
-                    val req = ByteArray(2 + msg.size)
-                    req[0] = (msg.size shr 8).toByte()
-                    req[1] = msg.size.toByte()
-                    System.arraycopy(msg, 0, req, 2, msg.size)
-                    conn.rememberReplay(Replay(req, framed, conn.serverSeq))
+                    conn.rememberReplay(Replay(reqSeq, 2 + msg.size, framed, conn.serverSeq))
 
                     sendFramed(seg, conn, framed, conn.serverSeq, advance = true)
                 }
