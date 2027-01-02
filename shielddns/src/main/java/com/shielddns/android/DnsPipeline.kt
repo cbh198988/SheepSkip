@@ -28,7 +28,7 @@ class DnsPipeline(
 
     private val sniBlocks: (String) -> String? = { null },
 
-    private val chainBlocks: (List<String>) -> String? = { null },
+    private val chainBlocks: (List<String>, Int) -> String? = { _, _ -> null },
 
     private val minTtl: () -> Int = { 30 },
 
@@ -94,7 +94,9 @@ class DnsPipeline(
                 0 -> {
                     val an = ((resp[6].toInt() and 0xFF) shl 8) or (resp[7].toInt() and 0xFF)
                     if (an > 0) {
-                        DnsPackets.minTtl(resp).coerceIn(minTtl.coerceIn(0, 3600), 3600)
+                        val raw = DnsPackets.minTtl(resp)
+                        // TTL=0 的语义是“不要缓存”，不能被最小 TTL 设置抬成 10 秒。
+                        if (raw <= 0) 0 else raw.coerceIn(minTtl.coerceIn(0, 3600), 3600)
                     } else {
 
                         val neg = DnsPackets.soaNegativeTtl(resp)
@@ -281,7 +283,7 @@ class DnsPipeline(
         viaTcp: Boolean,
         ttlCapSeconds: Long
     ): ByteArray =
-        if (!viaTcp && e.payload.size > DnsPackets.MAX_UDP_DNS) {
+        if (!viaTcp && e.payload.size > DnsPackets.udpLimit(q)) {
             DnsPackets.buildTruncated(query, 0, q.questionEnd, q.hasOpt)
         } else {
             DnsPackets.clampAnswerTtl(
@@ -298,7 +300,7 @@ class DnsPipeline(
         viaTcp: Boolean,
         respond: (ByteArray) -> Unit
     ) {
-        val chain = chainLayer(q.name, e.payload)
+        val chain = chainLayer(q.name, qtype, e.payload)
         if (chain != null) {
             onCached()
             onQuery(q.name, true, viaTcp, true, chain, false, false)
@@ -311,12 +313,12 @@ class DnsPipeline(
         respond(replay(query, q, e, viaTcp, STALE_TTL_S))
     }
 
-    private fun chainLayer(qname: String, resp: ByteArray): String? {
+    private fun chainLayer(qname: String, qtype: Int, resp: ByteArray): String? {
         val targets = DnsPackets.chainTargets(resp)
         if (targets.isEmpty()) return null
 
-        if (engine.isAllowed(qname)) return null
-        return chainBlocks(targets)
+        if (engine.isAllowed(qname, qtype)) return null
+        return chainBlocks(targets, qtype)
     }
 
     private fun cacheReplayable(payload: ByteArray, queryHasOpt: Boolean): Boolean {
@@ -395,7 +397,11 @@ class DnsPipeline(
     }
 
     fun onDnsMessage(query: ByteArray, viaTcp: Boolean = false, respond: (ByteArray) -> Unit) {
-        val q = DnsPackets.parseQuery(query, 0, query.size) ?: return
+        val q = DnsPackets.parseQuery(query, 0, query.size) ?: run {
+            // UDP 畸形包可以静默丢弃；TCP 必须给应答，否则客户端会一直等。
+            if (viaTcp) respond(DnsPackets.buildFormError(query))
+            return
+        }
         val qtype = ((query[q.questionEnd - 4].toInt() and 0xFF) shl 8) or
             (query[q.questionEnd - 3].toInt() and 0xFF)
 
@@ -432,7 +438,7 @@ class DnsPipeline(
 
         if (hit != null && replayable && hit.expires > now) {
 
-            val chain = chainLayer(q.name, hit.payload)
+            val chain = chainLayer(q.name, qtype, hit.payload)
             if (chain != null) {
                 onCached()
                 onQuery(q.name, true, viaTcp, true, chain, false, false)
@@ -462,7 +468,8 @@ class DnsPipeline(
         }
         val probe = bstate == BREAKER_PROBE
 
-        val mergeKey = key + "|" + (if (q.hasOpt) "opt" else "noopt") + "|" + (if (viaTcp) "tcp" else "udp")
+        val udpTag = if (q.hasOpt) "opt${DnsPackets.udpLimit(q)}" else "noopt"
+        val mergeKey = key + "|" + udpTag + "|" + (if (viaTcp) "tcp" else "udp")
         var lead: Flight? = null
         synchronized(flightLock) {
             val cur = flights[mergeKey]
@@ -592,7 +599,7 @@ class DnsPipeline(
         val failedResp = DnsPackets.isUpstreamFailure(resp)
         if (failedResp) onUpstreamFail(now) else onUpstreamOk()
 
-        val leaderTruncated = !leader.viaTcp && resp.size > DnsPackets.MAX_UDP_DNS
+        val leaderTruncated = !leader.viaTcp && resp.size > DnsPackets.udpLimit(leader.q)
         val ttl = cacheTtlSeconds(resp, minTtl())
         if (!leaderTruncated && ttl > 0 && cacheEnabled()) {
             val writeAt = now
@@ -600,7 +607,7 @@ class DnsPipeline(
             trimCache(writeAt)
         }
 
-        val chain = chainLayer(leader.q.name, resp)
+        val chain = chainLayer(leader.q.name, leader.qtype, resp)
 
         for (w in waiters) {
             if (failedResp) {
@@ -618,7 +625,7 @@ class DnsPipeline(
                 continue
             }
 
-            val out = if (!w.viaTcp && resp.size > DnsPackets.MAX_UDP_DNS) {
+            val out = if (!w.viaTcp && resp.size > DnsPackets.udpLimit(w.q)) {
                 DnsPackets.buildTruncated(w.query, 0, w.q.questionEnd, w.q.hasOpt)
             } else {
                 DnsPackets.adoptId(resp, w.query, 0, w.q.questionEnd)
