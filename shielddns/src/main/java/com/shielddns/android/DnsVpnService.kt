@@ -526,7 +526,7 @@ class DnsVpnService : VpnService() {
             },
             deliver = { packet -> writeOut(packet) },
             sniBlocks = { host -> if (enhanceActive) sniMatchTag(host) else null },
-            chainBlocks = { targets -> chainMatchTag(targets) },
+            chainBlocks = { targets, qtype -> chainMatchTag(targets, qtype) },
             minTtl = { Prefs.dnsMinTtl },
             staleFallback = { Prefs.staleFallback },
             onStale = { Stats.staleServed.incrementAndGet() },
@@ -540,7 +540,16 @@ class DnsVpnService : VpnService() {
         relay.onSni = { host, ech -> Stats.onSni(host, ech) }
         relay.onConnect = { ok -> Stats.onTcpConnect(ok) }
         relay.onRelayError = { target, reason -> Stats.onRelayError(target, reason) }
-        relay.blockPolicy = { host -> shouldBlockSni(host) }
+        relay.blockPolicy = { host, ech, overflow ->
+            if (!Prefs.sniBlockEnabled) {
+                false
+            } else if (overflow || ech) {
+                // ECH 外层 SNI 是假名、超长 ClientHello 无法解析，开启 SNI 拦截时都按不明连接阻断，避免绕过。
+                true
+            } else {
+                shouldBlockSni(host)
+            }
+        }
         relay.onBlock = { host -> Stats.onSniBlock(host) }
         instance = this
     }
@@ -772,11 +781,11 @@ class DnsVpnService : VpnService() {
         startWriter()
         Stats.vpnUp = true
         Stats.listenText = when {
-            enhanceActive -> "$DNS_ADDR:53（DNS）+ 白名单应用全部 TCP（SNI 增强）"
+            enhanceActive -> "$DNS_ADDR:53（DNS）+ 白名单应用全部 TCP（SNI 增强，仅 IPv4）"
 
             Stats.takeoverRoutes > 0 ->
-                "$DNS_ADDR:53 + ${Stats.takeoverRoutes}/${DnsTakeover.V4.size} 公共解析器（UDP + TCP，本地 VPN）"
-            else -> "$DNS_ADDR:53（UDP + TCP，本地 VPN）"
+                "$DNS_ADDR:53 + ${Stats.takeoverRoutes}/${DnsTakeover.V4.size} 公共解析器（UDP + TCP，本地 VPN，仅 IPv4）"
+            else -> "$DNS_ADDR:53（UDP + TCP，本地 VPN，仅 IPv4）"
         }
         Stats.running = true
         Stats.lastError = ""
@@ -828,7 +837,7 @@ class DnsVpnService : VpnService() {
             Stats.bypassConfigured = bypass.size
             Stats.bypassApplied = 0
             if (enhance) {
-
+                // 仅 IPv4：这里只加 0.0.0.0/0 路由，IPv6 流量不进入本 VPN，也不会被接管或过滤。
                 val pkg = Prefs.enhancePackage.ifBlank { DEFAULT_ENHANCE_PKG }
                 val added = runCatching { builder.addAllowedApplication(pkg) }.isSuccess
                 if (added) {
@@ -1164,11 +1173,11 @@ class DnsVpnService : VpnService() {
         return SniRules.matchTag(sni, host, Prefs.blockLiveCdn)
     }
 
-    private fun chainMatchTag(targets: List<String>): String? {
+    private fun chainMatchTag(targets: List<String>, qtype: Int): String? {
         if (!Prefs.cnameBlock) return null
 
         for (t in targets) {
-            val tag = engine.check(t)
+            val tag = engine.check(t, qtype)
             if (tag != null) {
                 Stats.cnameBlocked.incrementAndGet()
                 return tag
@@ -1214,8 +1223,9 @@ class DnsVpnService : VpnService() {
                 val port = DnsPackets.udpDstPort(buf, n)
                 if (port == 53) {
                     runCatching { pipeline.onPacket(buf, n) }
-                } else if (enhanceActive && port == 443) {
-
+                } else if (enhanceActive && port > 0) {
+                    // 增强模式不转发任何非 53 UDP（含 QUIC 443 和其它 UDP 端口）；
+                    // 统一回 ICMP 端口不可达，让应用尽快回落 TCP，而不是静默黑洞到超时。
                     val srcKey = DnsPackets.udpSrcKey(buf, n)
                     if (icmpLimiter.allow(srcKey)) {
                         runCatching { DnsPackets.wrapIcmpPortUnreachable(buf, n) }.getOrNull()
@@ -1279,7 +1289,16 @@ class DnsVpnService : VpnService() {
 
     private fun writeOut(packet: ByteArray) {
         if (writerToken != null) {
-            if (!writeQueue.offer(packet)) Stats.txDrop.incrementAndGet()
+            if (!writeQueue.offer(packet)) {
+                // 队列瞬满时短暂等待写线程排空，尽量避免静默丢包（尤其是 TCP 应答）。
+                val ok = try {
+                    writeQueue.offer(packet, 25L, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+                if (!ok) Stats.txDrop.incrementAndGet()
+            }
             return
         }
 
