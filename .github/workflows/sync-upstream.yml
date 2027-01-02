@@ -207,15 +207,20 @@ jobs:
         if: failure()
         run: |
           test -d .git || exit 0
+          mkdir -p /tmp/ci-debug-backup
+          cp -f /tmp/ci/*.log /tmp/ci-debug-backup/ 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 构建步骤会临时改写 app/build.gradle.kts 的版本号，切换分支前必须先还原，否则 checkout 会失败。
+          git reset --hard HEAD
+          git clean -fd
           if git fetch origin ci-debug --depth=1 2>/dev/null; then
             git checkout -B ci-debug origin/ci-debug
           else
             git checkout -B ci-debug
           fi
           mkdir -p ci-debug-logs
-          cp -f /tmp/ci/*.log ci-debug-logs/ 2>/dev/null || true
+          cp -f /tmp/ci-debug-backup/* ci-debug-logs/ 2>/dev/null || true
           echo "failure at $(date -u +%FT%TZ), run ${{ github.run_id }}" > ci-debug-logs/summary.log
           git add -A ci-debug-logs
           git commit -m "ci: 调试日志 $(date -u +%FT%TZ)" || true
