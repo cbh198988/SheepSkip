@@ -62,6 +62,7 @@ import androidx.core.content.ContextCompat
 import com.shielddns.android.BuiltinRules
 import com.shielddns.android.BypassApps
 import com.shielddns.android.DailyStats
+import com.shielddns.android.DnsRuleTest
 import com.shielddns.android.DnsVpnService
 import com.shielddns.android.Observe
 import com.shielddns.android.Prefs
@@ -187,15 +188,27 @@ internal fun DnsFilterPage(
 
     fun updateOne(sub: SubEntry) {
         subBusy = true
-        SubStore.refreshAll(context, listOf(sub), { _ -> }, { changed, _, fail ->
+        var dupCount = 0
+        var badCount = 0
+        SubStore.refreshAll(context, listOf(sub), { u ->
+            if (u.ok) {
+                dupCount = u.duplicates
+                badCount = u.badfiltered
+            }
+        }, { changed, _, fail ->
             Prefs.saveSubs(SubStore.mergeInto(Prefs.loadSubs(), listOf(sub)))
             Handler(Looper.getMainLooper()).post {
                 subBusy = false
                 subsVersion++
                 DnsVpnService.reloadIfRunning(context)
+                val extra = buildString {
+                    if (dupCount > 0) append(" · 已去重 $dupCount 条")
+                    if (badCount > 0) append(" · badfilter 撤销 $badCount 条")
+                }
                 toast(
                     context,
-                    if (fail > 0) "「${sub.name}」更新失败，保留原有规则" else "「${sub.name}」${sub.count} 条规则 · ${if (changed > 0) "已更新" else "已是最新"}"
+                    if (fail > 0) "「${sub.name}」更新失败，保留原有规则"
+                    else "「${sub.name}」${sub.count} 条规则$extra · ${if (changed > 0) "已更新" else "已是最新"}"
                 )
             }
         })
@@ -216,18 +229,29 @@ internal fun DnsFilterPage(
         val subs = Prefs.loadSubs()
         if (subs.isNotEmpty()) {
             subBusy = true
-            SubStore.refreshAll(context, subs, { _ -> }, { changed, unchanged, fail ->
+            var dupSum = 0
+            var badSum = 0
+            SubStore.refreshAll(context, subs, { u ->
+                if (u.ok) {
+                    dupSum += u.duplicates
+                    badSum += u.badfiltered
+                }
+            }, { changed, unchanged, fail ->
                 Prefs.saveSubs(SubStore.mergeInto(Prefs.loadSubs(), subs))
                 Handler(Looper.getMainLooper()).post {
                     subBusy = false
                     subsVersion++
                     DnsVpnService.reloadIfRunning(context)
+                    val extra = buildString {
+                        if (dupSum > 0) append("，去重 $dupSum 条")
+                        if (badSum > 0) append("，badfilter 撤销 $badSum 条")
+                    }
                     toast(
                         context,
                         when {
-                            fail > 0 -> "更新 $changed 条，失败 $fail 条"
-                            changed > 0 -> "已更新 $changed 条订阅"
-                            else -> "$unchanged 条订阅已是最新"
+                            fail > 0 -> "更新 $changed 条，失败 $fail 条$extra"
+                            changed > 0 -> "已更新 $changed 条订阅$extra"
+                            else -> "$unchanged 条订阅已是最新$extra"
                         }
                     )
                 }
@@ -258,6 +282,11 @@ internal fun DnsFilterPage(
     }
 
     var showHelp by remember { mutableStateOf(false) }
+    var showRuleTest by remember { mutableStateOf(false) }
+    var ruleTestHost by remember { mutableStateOf("") }
+    var ruleTestType by remember { mutableIntStateOf(1) }
+    var ruleTestBusy by remember { mutableStateOf(false) }
+    var ruleTestResult by remember { mutableStateOf<String?>(null) }
     var showObserve by remember { mutableStateOf(false) }
     var observeStartedAt by remember { mutableStateOf(0L) }
     var observeCandidates by remember { mutableStateOf<List<Observe.Candidate>>(emptyList()) }
@@ -499,7 +528,13 @@ internal fun DnsFilterPage(
 
             item {
                 SectionHeader("自定义规则", trailing = {
-                    Text("语法说明", fontSize = 12.sp, color = c.accentText, modifier = Modifier.clickable { showHelp = true })
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("规则测试", fontSize = 12.sp, color = c.accentText, modifier = Modifier.clickable {
+                            showRuleTest = true
+                            ruleTestResult = null
+                        })
+                        Text("语法说明", fontSize = 12.sp, color = c.accentText, modifier = Modifier.clickable { showHelp = true })
+                    }
                 })
                 Spacer(Modifier.height(LsSpace.groupAfter))
                 LSCard {
@@ -794,6 +829,74 @@ internal fun DnsFilterPage(
         }
     }
 
+    if (showRuleTest) {
+        LsAlertDialog(
+            onDismissRequest = { if (!ruleTestBusy) showRuleTest = false },
+            title = { Text("规则测试", color = c.textPrimary) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        ruleTestHost, { ruleTestHost = it.take(253); ruleTestResult = null },
+                        label = { Text("域名，例如 ad.example.com") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = c.accent, unfocusedBorderColor = c.accent.copy(alpha = 0.35f), cursorColor = c.accent
+                        )
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("A", selected = ruleTestType == 1, onClick = { ruleTestType = 1; ruleTestResult = null }, modifier = Modifier.weight(1f))
+                        ChoiceChip("AAAA", selected = ruleTestType == 28, onClick = { ruleTestType = 28; ruleTestResult = null }, modifier = Modifier.weight(1f))
+                        ChoiceChip("HTTPS", selected = ruleTestType == 65, onClick = { ruleTestType = 65; ruleTestResult = null }, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        ruleTestResult ?: "按当前启用的自定义规则、内置策略和订阅，查看 DNS 规则匹配结果（不含 SNI 增强拦截）。",
+                        fontSize = 13.sp, lineHeight = 19.sp, color = c.textSecondary
+                    )
+                }
+            },
+            dismissButton = { Text("关闭", color = c.textSecondary) },
+            confirmButton = { Text(if (ruleTestBusy) "测试中…" else "测试", color = c.accentText) },
+            onConfirm = {
+                if (!ruleTestBusy) {
+                    val host = ruleTestHost.trim()
+                    if (host.isEmpty()) {
+                        ruleTestResult = "请输入域名。"
+                    } else {
+                        ruleTestBusy = true
+                        ruleTestResult = null
+                        val type = ruleTestType
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                runCatching { DnsRuleTest.test(context, host, type) }
+                            }
+                            ruleTestBusy = false
+                            ruleTestResult = if (res.isFailure) {
+                                "测试失败：${res.exceptionOrNull()?.message ?: "无法读取规则"}"
+                            } else {
+                                val m = res.getOrNull()
+                                if (m == null) {
+                                    val h = runCatching { DnsRuleTest.normalizeHost(host) }.getOrNull()
+                                    if (h == null) "域名格式无效，请输入类似 ad.example.com 的域名。"
+                                    else "未命中任何拦截或放行规则，按上游正常解析。"
+                                } else {
+                                    buildString {
+                                        append(if (m.blocked) "结果：拦截" else "结果：放行")
+                                        append("\n查询类型：${DnsRuleTest.typeName(m.qtype)}")
+                                        append("\n来源：${m.source}")
+                                        append("\n规则：${m.rule}")
+                                        if (m.important) append("\n带 \$important，优先级高于普通规则。")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     if (showHelp) {
         LsAlertDialog(
             onDismissRequest = { showHelp = false },
@@ -803,11 +906,15 @@ internal fun DnsFilterPage(
                     Text(
                         "每行一条，支持：\n" +
                             "• ||example.com^ 拦截该域及其子域\n" +
-                            "• @@||example.com^ 放行（例外优先于拦截）\n" +
+                            "• @@||example.com^ 放行（同优先级下例外优先）\n" +
                             "• * 通配符，例如 ||ads*.example.com^\n" +
                             "• 也支持 hosts 行：0.0.0.0 ad.example.com\n" +
+                            "• \$important 高优先级，覆盖普通规则\n" +
+                            "• \$denyallow=safe.com 拦截但排除指定域\n" +
+                            "• \$dnstype=A|AAAA|HTTPS 只匹配指定查询类型\n" +
+                            "• \$badfilter 撤销同一订阅里相同的规则\n" +
                             "• 以 # 或 ! 开头的行是注释\n\n" +
-                            "外层过滤与广告拦截规则里的 /regex/、## 元素规则在 DNS 层不支持。",
+                            "\$dnsrewrite、/regex/、## 元素规则在 DNS 层暂不支持。",
                         fontSize = 13.sp, lineHeight = 20.sp, color = c.textSecondary
                     )
                 }
