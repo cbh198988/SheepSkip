@@ -255,8 +255,6 @@ class RuleEngine {
         val wildGeneral: Array<WildRule>,
         val denySuffix: HashMap<String, Array<DenyHit>>,
         val denyGeneral: Array<DenyHit>,
-        val denySuffix: HashMap<String, Array<DenyHit>>,
-        val denyGeneral: Array<DenyHit>,
         val typedSuffix: HashMap<String, Array<TypedHit>>,
         val typedGeneral: Array<TypedHit>,
         val blockedTotal: Int,
