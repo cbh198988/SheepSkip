@@ -165,13 +165,11 @@ class TcpDnsProxy(
         }
 
         if (seg.payload.isNotEmpty()) {
-            if (seg.seq != conn.clientNext) {
+            var dataSeq = seg.seq
+            var data = seg.payload
+            if (dataSeq < conn.clientNext) {
                 val replays = synchronized(conn) {
-                    if (seg.seq < conn.clientNext) {
-                        conn.findReplays(seg.seq, seg.seq + seg.payload.size)
-                    } else {
-                        emptyList()
-                    }
+                    conn.findReplays(dataSeq, dataSeq + data.size)
                 }
                 if (replays.isNotEmpty()) {
                     log("tcp: 回放最近应答 seq=${seg.seq}")
@@ -182,17 +180,30 @@ class TcpDnsProxy(
                             }
                         }
                     }
+                }
+                val oldLen = conn.clientNext - dataSeq
+                if (oldLen >= data.size) {
+                    if (replays.isEmpty()) {
+                        log("tcp: 丢弃乱序段 seq=${seg.seq} expect=${conn.clientNext}")
+                        synchronized(conn) {
+                            send(seg, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientNext, ByteArray(0))
+                        }
+                    }
                     return
                 }
+                // 段尾还有未确认的新数据：截掉已确认前缀，对齐到 clientNext 继续处理。
+                dataSeq = conn.clientNext
+                data = data.copyOfRange(oldLen, data.size)
+            } else if (dataSeq > conn.clientNext) {
                 log("tcp: 丢弃乱序段 seq=${seg.seq} expect=${conn.clientNext}")
                 synchronized(conn) {
                     send(seg, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientNext, ByteArray(0))
                 }
                 return
             }
-            conn.clientNext = seg.seq + seg.payload.size
-            if (conn.buf.size == 0) conn.bufSeq = seg.seq
-            conn.buf.append(seg.payload)
+            conn.clientNext = dataSeq + data.size
+            if (conn.buf.size == 0) conn.bufSeq = dataSeq
+            conn.buf.append(data)
 
             synchronized(conn) {
                 send(seg, DnsPackets.TCP_ACK, conn.serverSeq, conn.clientNext, ByteArray(0))
@@ -201,7 +212,7 @@ class TcpDnsProxy(
 
             // 带数据的 FIN：先消费完 payload 并派发查询，再按半关闭处理 FIN。
             if (isFin && conns[key] === conn) {
-                handleFin(seg, conn, key, seg.seq + seg.payload.size)
+                handleFin(seg, conn, key, dataSeq + data.size)
             }
             return
         }

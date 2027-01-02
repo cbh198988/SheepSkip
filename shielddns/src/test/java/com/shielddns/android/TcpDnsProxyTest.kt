@@ -318,6 +318,124 @@ class TcpDnsProxyTest {
     }
 
     @Test
+    fun retransmittedPrefixPlusNewQueryReplaysOldAndDispatchesTail() {
+        val h = Harness()
+        val synAck = handshake(h)
+        val serverNext = synAck.seq + 1
+
+        val q1 = TestDns.query("old.prefix.example", id = 0x8888)
+        val q2 = TestDns.query("new.tail.example", id = 0x9999)
+        val wire1 = frame(q1)
+        val wire2 = frame(q2)
+        val callbacks = ArrayList<(ByteArray) -> Unit>()
+        h.proxy.onMessage = { _, respond -> callbacks.add(respond) }
+
+        h.send(clientSeg(1001, serverNext, DnsPackets.TCP_PSH or DnsPackets.TCP_ACK, wire1))
+        assertEquals(1, callbacks.size)
+        val resp1 = TestDns.response(q1, id = 0x8888)
+        callbacks[0].invoke(resp1)
+
+        h.parsed.clear()
+        h.packets.clear()
+        // 合并重传：已确认的 q1 + 新查询 q2。
+        h.send(
+            clientSeg(
+                1001, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK,
+                wire1 + wire2
+            )
+        )
+        assertEquals(2, callbacks.size)
+        assertTrue(h.parsed.any { it.payload.contentEquals(frame(resp1)) })
+        assertTrue(
+            h.parsed.any {
+                it.payload.isEmpty() && it.ack == 1001 + wire1.size + wire2.size
+            }
+        )
+
+        val resp2 = TestDns.response(q2, id = 0x9999)
+        h.parsed.clear()
+        callbacks[1].invoke(resp2)
+        assertTrue(h.parsed.any { it.payload.contentEquals(frame(resp2)) })
+    }
+
+    @Test
+    fun uncachedOldPrefixDoesNotDropNewTail() {
+        val h = Harness()
+        val synAck = handshake(h)
+        val serverNext = synAck.seq + 1
+
+        val q1 = TestDns.query("big.prefix.example", id = 0xaaaa)
+        val q2 = TestDns.query("small.tail.example", id = 0xbbbb)
+        val wire1 = frame(q1)
+        val wire2 = frame(q2)
+        val callbacks = ArrayList<(ByteArray) -> Unit>()
+        h.proxy.onMessage = { _, respond -> callbacks.add(respond) }
+
+        h.send(clientSeg(1001, serverNext, DnsPackets.TCP_PSH or DnsPackets.TCP_ACK, wire1))
+        val big = TestDns.response(q1, id = 0xaaaa, extraBytes = 5000)
+        callbacks[0].invoke(big)
+
+        h.parsed.clear()
+        h.packets.clear()
+        // q1 的响应未进入回放缓存，但 q1 前缀后的新查询 q2 仍必须被派发。
+        h.send(
+            clientSeg(
+                1001, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK,
+                wire1 + wire2
+            )
+        )
+        assertEquals(2, callbacks.size)
+        val resp2 = TestDns.response(q2, id = 0xbbbb)
+        h.parsed.clear()
+        callbacks[1].invoke(resp2)
+        assertTrue(h.parsed.any { it.payload.contentEquals(frame(resp2)) })
+    }
+
+    @Test
+    fun retransmittedPrefixWithNewTailAndFinWaitsForTailResponse() {
+        val h = Harness()
+        val synAck = handshake(h)
+        val serverNext = synAck.seq + 1
+
+        val q1 = TestDns.query("old.fin.example", id = 0xcccc)
+        val q2 = TestDns.query("new.fin.example", id = 0xdddd)
+        val wire1 = frame(q1)
+        val wire2 = frame(q2)
+        val callbacks = ArrayList<(ByteArray) -> Unit>()
+        h.proxy.onMessage = { _, respond -> callbacks.add(respond) }
+
+        h.send(clientSeg(1001, serverNext, DnsPackets.TCP_PSH or DnsPackets.TCP_ACK, wire1))
+        val resp1 = TestDns.response(q1, id = 0xcccc)
+        callbacks[0].invoke(resp1)
+
+        h.parsed.clear()
+        h.packets.clear()
+        h.send(
+            clientSeg(
+                1001, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK or DnsPackets.TCP_FIN,
+                wire1 + wire2
+            )
+        )
+        assertEquals(2, callbacks.size)
+        val expectedClientNext = 1001 + wire1.size + wire2.size + 1
+        assertTrue(h.parsed.any { it.flags and DnsPackets.TCP_ACK != 0 && it.ack == expectedClientNext })
+        assertTrue(h.parsed.none { it.flags and DnsPackets.TCP_FIN != 0 })
+
+        val resp2 = TestDns.response(q2, id = 0xdddd)
+        h.parsed.clear()
+        callbacks[1].invoke(resp2)
+        val dataSeg = h.parsed.firstOrNull { it.payload.contentEquals(frame(resp2)) }
+        assertNotNull(dataSeg)
+        assertEquals(expectedClientNext, dataSeg!!.ack)
+        val fin = h.parsed.last()
+        assertTrue(fin.flags and DnsPackets.TCP_FIN != 0)
+        assertEquals(dataSeg.seq + frame(resp2).size, fin.seq)
+    }
+
+    @Test
     fun largeResponseIsNotCachedForReplay() {
         val h = Harness()
         val synAck = handshake(h)
