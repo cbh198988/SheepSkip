@@ -22,7 +22,7 @@
 | `fork/next_version.py`、`fork/write_manifest.py` | CI 计算 fork 版本号、重写更新清单 |
 | `fork/payload/part-*` | 首次运行时由 CI 解压还原 `shielddns/` 与 `DnsFilterPage.kt` 的压缩分片（还原后自动删除） |
 | `fork-signing/keystore.b64` | fork 自签证书（base64 编码的 JKS），供 Actions 自动签名 |
-| `update/fork_update.json` | fork 自己的更新清单（自动生成，**不要手改上游的 `sheepskip_update.json`**） |
+| `update/fork_update.json` | fork 自己的更新清单（自动生成，**不要手改上游的 `update/sheepskip_update.json`**） |
 | `.github/workflows/sync-upstream.yml` | 定时/手动/推送触发：合并上游 → 重打补丁 → 构建 → 发布 Release → 更新清单 |
 
 对上游原有文件的改动只有上面「DNS 接入点」这几处小补丁，其余都是新增文件，以减少上游更新时的冲突面。
