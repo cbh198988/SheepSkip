@@ -37,6 +37,13 @@ object DnsPackets {
         val qclass: Int = 1
     )
 
+    const val PLAIN_UDP_SIZE = 512
+    const val EDNS_UDP_SIZE = 1232
+
+    /** 当前查询可接收的最大 UDP DNS 应答长度（不含 IP/UDP 头）。 */
+    fun udpLimit(q: Query): Int =
+        if (!q.hasOpt) PLAIN_UDP_SIZE else q.optSize.coerceIn(PLAIN_UDP_SIZE, EDNS_UDP_SIZE)
+
     fun parseQuery(data: ByteArray, offset: Int, length: Int): Query? {
         if (length < 12) return null
         val qd = ((data[offset + 4].toInt() and 0xFF) shl 8) or (data[offset + 5].toInt() and 0xFF)
@@ -186,6 +193,19 @@ object DnsPackets {
 
     const val MAX_UDP_DNS = 1472
 
+    /** 对畸形/无法解析的 TCP 查询回 FORMERR，避免客户端和连接一起挂住。 */
+    fun buildFormError(query: ByteArray, queryOffset: Int = 0): ByteArray {
+        val out = ByteArray(12)
+        if (query.size >= queryOffset + 2) {
+            out[0] = query[queryOffset]
+            out[1] = query[queryOffset + 1]
+        }
+        val rd = if (query.size >= queryOffset + 3) query[queryOffset + 2].toInt() and 0x01 else 0
+        out[2] = (0x80 or rd).toByte()
+        out[3] = 0x81.toByte()
+        return out
+    }
+
     fun buildTruncated(query: ByteArray, queryOffset: Int, questionEnd: Int, hasOpt: Boolean): ByteArray {
         val questionLen = questionEnd - queryOffset
         val optLen = if (hasOpt) OPT_LEN else 0
@@ -314,14 +334,12 @@ object DnsPackets {
         out[11] = if (optLen > 0) 1 else 0
         System.arraycopy(query, queryOffset + 12, out, 12, questionLen - 12)
 
-        val ptr = queryOffset + 12
-        val hi = (0xC0 or (ptr shr 8)).toByte()
-        val lo = ptr.toByte()
+        // 输出报文里题名固定从偏移 12 开始，压缩指针恒为 0xC00C，与输入 queryOffset 无关。
         var p = questionLen
 
         if (answerLen > 0) {
-            out[p++] = hi
-            out[p++] = lo
+            out[p++] = 0xC0.toByte()
+            out[p++] = 0x0C
             out[p++] = 0
             out[p++] = if (aaaa) 28 else 1
             out[p++] = 0
@@ -337,8 +355,8 @@ object DnsPackets {
         }
 
         if (authLen > 0) {
-            out[p++] = hi
-            out[p++] = lo
+            out[p++] = 0xC0.toByte()
+            out[p++] = 0x0C
             out[p++] = 0
             out[p++] = 6
             out[p++] = 0
@@ -361,8 +379,6 @@ object DnsPackets {
         if (optLen > 0) putOpt(out, p)
         return out
     }
-
-    private const val EDNS_UDP_SIZE = 1232
 
     private fun putInt(d: ByteArray, p: Int, v: Int): Int {
         d[p] = (v shr 24).toByte()
@@ -789,7 +805,10 @@ object DnsPackets {
         val flags: Int,
         val payload: ByteArray,
 
-        val window: Int = 65535
+        val window: Int = 65535,
+
+        /** 非 0 时在 SYN 段携带 MSS 选项（RFC 879）。 */
+        val mss: Int = 0
     )
 
     fun parseTcp(buf: ByteArray, len: Int): TcpSegment? {
@@ -832,7 +851,9 @@ object DnsPackets {
     }
 
     fun wrapTcp(seg: TcpSegment): ByteArray {
-        val tcpLen = 20 + seg.payload.size
+        val withMss = seg.mss > 0 && (seg.flags and TCP_SYN) != 0
+        val tcpHdr = if (withMss) 24 else 20
+        val tcpLen = tcpHdr + seg.payload.size
         val total = 20 + tcpLen
         val p = ByteArray(total)
         p[0] = 0x45
@@ -853,13 +874,20 @@ object DnsPackets {
         p[23] = seg.dstPort.toByte()
         writeInt(p, 24, seg.seq)
         writeInt(p, 28, seg.ack)
-        p[32] = 0x50
+        p[32] = ((tcpHdr / 4) shl 4).toByte()
         p[33] = seg.flags.toByte()
 
         val win = seg.window.coerceIn(0, 65535)
         p[34] = (win shr 8).toByte()
         p[35] = win.toByte()
-        System.arraycopy(seg.payload, 0, p, 40, seg.payload.size)
+        if (withMss) {
+            val mss = seg.mss.coerceIn(536, 65535)
+            p[40] = 2
+            p[41] = 4
+            p[42] = (mss shr 8).toByte()
+            p[43] = mss.toByte()
+        }
+        System.arraycopy(seg.payload, 0, p, 20 + tcpHdr, seg.payload.size)
 
         var seed = 6 + tcpLen
         var i = 12
@@ -893,9 +921,9 @@ object DnsPackets {
             out[1] = query[queryOffset + 1]
         }
 
-        val qLen = questionEnd - 12
-        if (questionEnd > 12 && query.size >= questionEnd && 12 + qLen <= out.size) {
-            System.arraycopy(query, 12, out, 12, qLen)
+        val qLen = questionEnd - queryOffset - 12
+        if (qLen > 0 && query.size >= questionEnd && 12 + qLen <= out.size) {
+            System.arraycopy(query, queryOffset + 12, out, 12, qLen)
         }
         return out
     }
