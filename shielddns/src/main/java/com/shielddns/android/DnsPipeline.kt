@@ -332,7 +332,7 @@ class DnsPipeline(
         cache.entries.forEach { if (it.value.expires + staleMs <= now) drop(it.key, it.value) }
         if (cache.size <= MAX_CACHE && cacheBytes.get() <= MAX_CACHE_BYTES) return
         val targetCount = MAX_CACHE * 3 / 4
-        val targetBytes = MAX_CACHE_BYTES.toLong() * 3 / 4
+              val targetBytes = MAX_CACHE_BYTES.toLong() * 3 / 4
         for (e in cache.entries.sortedBy { it.value.born }) {
             if (cache.size <= targetCount && cacheBytes.get() <= targetBytes) break
             drop(e.key, e.value)
@@ -411,7 +411,7 @@ class DnsPipeline(
 
         val key = "${q.name}|$qtype|${q.qclass}|${if (q.dnssecOk) 1 else 0}"
 
-        val layer = engine.check(q.name)
+        val layer = engine.check(q.name, qtype)
         if (layer != null) {
             onQuery(q.name, true, viaTcp, false, layer, false, false)
             respond(DnsPackets.buildBlocked(query, 0, q.questionEnd, mode(), q.hasOpt, qtype))

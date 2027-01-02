@@ -13,7 +13,13 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import kotlin.concurrent.thread
 
-data class SubDownload(val count: Int, val before: Int, val changed: Boolean)
+data class SubDownload(
+    val count: Int,
+    val before: Int,
+    val changed: Boolean,
+    val duplicates: Int = 0,
+    val badfiltered: Int = 0
+)
 
 data class SubUpdate(
     val sub: SubEntry,
@@ -21,7 +27,9 @@ data class SubUpdate(
     val before: Int,
     val after: Int,
     val changed: Boolean,
-    val error: String? = null
+    val error: String? = null,
+    val duplicates: Int = 0,
+    val badfiltered: Int = 0
 )
 
 class Resolver(
@@ -305,17 +313,22 @@ object SubStore {
             val f = fileFor(ctx, sub)
             val old = if (f.exists()) runCatching { f.readText() }.getOrDefault("") else ""
             val before = if (old.isEmpty()) 0 else countRules(old)
-            val newCount = countRules(text)
+            val stats = RuleEngine().analyze(text)
+            val newCount = stats.unique
 
             val contentChanged = ruleSignature(old) != ruleSignature(text)
             val needSig = signed && !sigFileFor(f).exists()
             if (contentChanged || needSig) {
 
-                writeAtomic(f, text)
+                 writeAtomic(f, text)
                 if (sigBytes != null) writeAtomic(sigFileFor(f), sigBytes)
             }
 
-            return SubDownload(newCount, before, newCount != before)
+            return SubDownload(
+                newCount, before, newCount != before,
+                duplicates = stats.duplicates,
+                badfiltered = stats.badfiltered
+            )
         } finally {
             runCatching { conn.disconnect() }
         }
@@ -353,16 +366,7 @@ object SubStore {
             .sorted()
             .joinToString("\n")
 
-    fun countRules(text: String): Int {
-        var n = 0
-        text.lineSequence().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("!") || line.startsWith("#")) return@forEach
-            if (line.contains("##")) return@forEach
-            n++
-        }
-        return n
-    }
+    fun countRules(text: String): Int = RuleEngine().analyze(text).unique
 
     fun refreshAll(
         ctx: Context,
@@ -386,7 +390,13 @@ object SubStore {
                         } else {
                             unchanged++
                         }
-                        onEach(SubUpdate(s, true, d.before, d.count, d.changed, null))
+                        onEach(
+                            SubUpdate(
+                                s, true, d.before, d.count, d.changed, null,
+                                duplicates = d.duplicates,
+                                badfiltered = d.badfiltered
+                            )
+                        )
                     } else {
                         fail++
                         onEach(
