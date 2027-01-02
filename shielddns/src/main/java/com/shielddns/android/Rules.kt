@@ -1066,7 +1066,7 @@ class RuleEngine {
         if (scheme > 0) s = s.substring(scheme + 3)
         if (s.contains('/') || s.contains(':')) return null
 
-        if (s.startsWith("www.")) s = s.removePrefix("www.")
+        // 不要把 www. 前缀删掉：||www.a.com^ 应该只匹配 www.a.com 及其子域，不能放大成整个 a.com。
         return if (isDomainLike(s)) s else null
     }
 
