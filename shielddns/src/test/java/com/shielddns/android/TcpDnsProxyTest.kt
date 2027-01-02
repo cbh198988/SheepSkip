@@ -136,4 +136,56 @@ class TcpDnsProxyTest {
         val expected = frame(resp)
         assertTrue(h.parsed.any { it.payload.contentEquals(expected) })
     }
+
+    @Test
+    fun pipelinedRetransmissionsReplayAllRecentResponses() {
+        val h = Harness()
+        val synAck = handshake(h)
+        val serverNext = synAck.seq + 1
+
+        val q1 = TestDns.query("first.replay.example", id = 0x1111)
+        val q2 = TestDns.query("second.replay.example", id = 0x2222)
+        val wire1 = frame(q1)
+        val wire2 = frame(q2)
+        val callbacks = ArrayList<(ByteArray) -> Unit>()
+        h.proxy.onMessage = { _, respond -> callbacks.add(respond) }
+
+        h.send(
+            clientSeg(
+                1001, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK,
+                wire1 + wire2
+            )
+        )
+        assertEquals(2, callbacks.size)
+
+        val resp1 = TestDns.response(q1, id = 0x1111)
+        val resp2 = TestDns.response(q2, id = 0x2222)
+        // 模拟流水线下响应乱序完成：第二条先返回。
+        callbacks[1].invoke(resp2)
+        callbacks[0].invoke(resp1)
+
+        h.parsed.clear()
+        h.packets.clear()
+        h.send(
+            clientSeg(
+                1001, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK,
+                wire1
+            )
+        )
+        assertTrue(h.parsed.any { it.payload.contentEquals(frame(resp1)) })
+
+        h.parsed.clear()
+        h.packets.clear()
+        h.send(
+            clientSeg(
+                1001 + wire1.size, serverNext,
+                DnsPackets.TCP_PSH or DnsPackets.TCP_ACK,
+                wire2
+            )
+        )
+        assertTrue(h.parsed.any { it.payload.contentEquals(frame(resp2)) })
+        assertEquals(2, callbacks.size)
+    }
 }

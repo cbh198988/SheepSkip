@@ -18,7 +18,16 @@ class TcpDnsProxy(
         private const val CLEANUP_GAP_MS = 1_000L
 
         private const val CLEANUP_SIZE_LIMIT = 64
+
+        /** 保留最近若干条已完成查询，覆盖流水线下多条在途响应的重传回放。 */
+        private const val MAX_REPLAY = 8
     }
+
+    private class Replay(
+        val reqFrame: ByteArray,
+        val respFrame: ByteArray,
+        val seq: Int
+    )
 
     private class Conn(
         var clientNext: Int,
@@ -34,12 +43,16 @@ class TcpDnsProxy(
 
         var closed = false
 
-        /** 最近一条已完成的查询（带 2 字节长度前缀），用于响应丢失后的重传回放。 */
-        var lastReqFrame: ByteArray? = null
+        /** 最近若干条已完成的查询（带 2 字节长度前缀），按完成顺序环形保留，用于重传回放。 */
+        val replays = ArrayDeque<Replay>()
 
-        var lastRespFrame: ByteArray? = null
+        fun rememberReplay(replay: Replay) {
+            if (replays.size >= MAX_REPLAY) replays.removeFirst()
+            replays.addLast(replay)
+        }
 
-        var lastRespSeq = 0
+        fun findReplay(payload: ByteArray): Replay? =
+            replays.lastOrNull { it.reqFrame.contentEquals(payload) }
     }
 
     private class MsgBuf {
@@ -129,17 +142,13 @@ class TcpDnsProxy(
         if (seg.payload.isNotEmpty()) {
             if (seg.seq != conn.clientNext) {
                 val replay = synchronized(conn) {
-                    val req = conn.lastReqFrame
-                    val resp = conn.lastRespFrame
-                    if (seg.seq < conn.clientNext && req != null && resp != null &&
-                        req.contentEquals(seg.payload)
-                    ) resp else null
+                    if (seg.seq < conn.clientNext) conn.findReplay(seg.payload) else null
                 }
                 if (replay != null) {
                     log("tcp: 回放最近应答 seq=${seg.seq}")
                     synchronized(conn) {
                         if (!conn.closed) {
-                            sendFramed(seg, conn, replay, conn.lastRespSeq, advance = false)
+                            sendFramed(seg, conn, replay.respFrame, replay.seq, advance = false)
                         }
                     }
                     return
@@ -210,6 +219,9 @@ class TcpDnsProxy(
     }
 
     private fun drain(seg: DnsPackets.TcpSegment, conn: Conn, key: Long) {
+        // 流水线帧按收到顺序立即派发，响应按实际完成顺序返回（可能乱序）。
+        // RFC 7766 第 7 节允许服务端乱序响应，并要求客户端按 Message ID/QNAME 匹配；
+        // 这里依赖该规则，不按连接串行等待上一条 respond。
         while (true) {
             val msg: ByteArray
             synchronized(conn) {
@@ -284,9 +296,7 @@ class TcpDnsProxy(
                     req[0] = (msg.size shr 8).toByte()
                     req[1] = msg.size.toByte()
                     System.arraycopy(msg, 0, req, 2, msg.size)
-                    conn.lastReqFrame = req
-                    conn.lastRespFrame = framed
-                    conn.lastRespSeq = conn.serverSeq
+                    conn.rememberReplay(Replay(req, framed, conn.serverSeq))
 
                     sendFramed(seg, conn, framed, conn.serverSeq, advance = true)
                 }

@@ -18,7 +18,12 @@ class SniParserTest {
         return out.toByteArray()
     }
 
-    private fun clientHello(host: String, ech: Boolean): ByteArray {
+    private fun clientHello(
+        host: String,
+        ech: Boolean,
+        includeSni: Boolean = true,
+        includeExtensions: Boolean = true
+    ): ByteArray {
         val body = ByteArrayOutputStream()
         body.write(3)
         body.write(3)
@@ -27,18 +32,22 @@ class SniParserTest {
         body.write(byteArrayOf(0, 2, 0x13, 0x01))
         body.write(byteArrayOf(1, 0))
 
-        val exts = ByteArrayOutputStream()
-        val name = host.toByteArray(Charsets.US_ASCII)
-        val sni = ByteArrayOutputStream()
-        TestDns.writeU16(sni, 1 + 2 + name.size)
-        sni.write(0)
-        TestDns.writeU16(sni, name.size)
-        sni.write(name)
-        exts.write(ext(0, sni.toByteArray()))
-        if (ech) exts.write(ext(0xFE0D, byteArrayOf(0, 0)))
-        val extBytes = exts.toByteArray()
-        TestDns.writeU16(body, extBytes.size)
-        body.write(extBytes)
+        if (includeExtensions) {
+            val exts = ByteArrayOutputStream()
+            if (includeSni) {
+                val name = host.toByteArray(Charsets.US_ASCII)
+                val sni = ByteArrayOutputStream()
+                TestDns.writeU16(sni, 1 + 2 + name.size)
+                sni.write(0)
+                TestDns.writeU16(sni, name.size)
+                sni.write(name)
+                exts.write(ext(0, sni.toByteArray()))
+            }
+            if (ech) exts.write(ext(0xFE0D, byteArrayOf(0, 0)))
+            val extBytes = exts.toByteArray()
+            TestDns.writeU16(body, extBytes.size)
+            body.write(extBytes)
+        }
 
         val bodyBytes = body.toByteArray()
         val hs = ByteArrayOutputStream()
@@ -100,6 +109,57 @@ class SniParserTest {
         assertNotNull(r)
         assertEquals("", r!!.sni)
         assertTrue(r.ech)
+    }
+
+    @Test
+    fun noSniClientHelloReturnsEmptyResultInsteadOfBuffering() {
+        val hello = clientHello("", ech = false, includeSni = false)
+        val stream = record(hello)
+        val r = SniParser.parse(stream)
+        assertNotNull(r)
+        assertEquals("", r!!.sni)
+        assertFalse(r.ech)
+
+        val c = SniParser.Collector()
+        var i = 0
+        var last: SniParser.Result? = null
+        while (i < stream.size) {
+            val n = minOf(1, stream.size - i)
+            c.feed(stream.copyOfRange(i, i + n))?.let { last = it }
+            i += n
+        }
+        assertNotNull(last)
+        assertEquals("", last!!.sni)
+        assertFalse(last.ech)
+        assertFalse(c.overflowed)
+    }
+
+    @Test
+    fun noSniClientHelloSplitAcrossRecordsStillCompletes() {
+        val hello = clientHello("", ech = false, includeSni = false)
+        val cut = 9
+        val stream = record(hello.copyOfRange(0, cut)) + record(hello.copyOfRange(cut, hello.size))
+        val c = SniParser.Collector()
+        var last: SniParser.Result? = null
+        var i = 0
+        while (i < stream.size) {
+            val n = minOf(5, stream.size - i)
+            c.feed(stream.copyOfRange(i, i + n))?.let { last = it }
+            i += n
+        }
+        assertNotNull(last)
+        assertEquals("", last!!.sni)
+        assertFalse(last.ech)
+        assertFalse(c.overflowed)
+    }
+
+    @Test
+    fun legacyClientHelloWithoutExtensionsIsTreatedAsNoSni() {
+        val hello = clientHello("", ech = false, includeSni = false, includeExtensions = false)
+        val r = SniParser.parse(record(hello))
+        assertNotNull(r)
+        assertEquals("", r!!.sni)
+        assertFalse(r.ech)
     }
 
     @Test
