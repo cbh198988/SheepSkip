@@ -418,7 +418,7 @@ internal fun DnsFilterPage(
                     LSHorizontalDivider()
                     SettingRow(
                         title = "接管公共解析器",
-                        subtitle = "把写死 223.5.5.5 / 114.114.114.114 的查询也拉进规则（重启防护生效）",
+                        subtitle = "把写死 223.5.5.5 / 114.114.114.114 的 IPv4 查询也拉进规则（重启防护生效，仅 IPv4）",
                         trailing = { LSSwitch(checked = Prefs.dnsTakeover) { Prefs.dnsTakeover = it; DnsVpnService.restartIfRunning(context) } }
                     )
                     LSHorizontalDivider()
