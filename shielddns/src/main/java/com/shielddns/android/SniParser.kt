@@ -56,6 +56,8 @@ object SniParser {
         p += 2 + (u16(hs, p, end) ?: return null)
         if (p + 1 > end) return null
         p += 1 + (hs[p].toInt() and 0xFF)
+        // 旧版 ClientHello 可以没有 extensions 字段，按无 SNI 的有效握手放行。
+        if (p == end) return Result("", false)
         if (p + 2 > end) return null
         val extLen = u16(hs, p, end) ?: return null
         p += 2
@@ -80,7 +82,8 @@ object SniParser {
             sni != null -> Result(sni, ech)
             // 带 ECH 但没有外层 SNI 也是有效 ClientHello，需要返回结果让上层按策略阻断。
             ech -> Result("", true)
-            else -> null
+            // 完整但既无 SNI 也无 ECH（如按 IP 直连）：返回有效结果，与「数据未收齐」的 null 区分。
+            else -> Result("", false)
         }
     }
 
