@@ -53,6 +53,8 @@ object RuleLint {
                                 if (unsupported == "denyallow") {
 
                                     "denyallow 的值为空或含非法域名，整条不生效"
+                                } else if (unsupported == "dnstype") {
+                                    "dnstype 的值无效（支持 A/AAAA/HTTPS/SVCB 等记录类型），整条不生效"
                                 } else {
                                     "\$ 后的 $unsupported 是条件限定，DNS 层判断不了，整条不生效"
                                 },
