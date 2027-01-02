@@ -8,49 +8,80 @@ object SniParser {
     private const val EXT_ECH = 0xFE0D
     private const val MAX_SNI = 255
 
-    private const val MAX_COLLECT = 16 * 1024
+    /** 一个 ClientHello 通常几 KB 就够；允许跨多个 TLS record，64KB 以上按异常处理。 */
+    private const val MAX_COLLECT = 64 * 1024
 
     data class Result(val sni: String, val ech: Boolean)
 
+    /**
+     * 从连续 TLS 记录中提取并解析 ClientHello，支持 ClientHello 跨多个 handshake record 分片。
+     * 数据不完整（等待后续分片）或格式非法时返回 null。
+     */
     fun parse(buf: ByteArray, offset: Int = 0, length: Int = buf.size): Result? {
-        if (length < 9) return null
+        if (length < 5 || offset < 0 || offset + length > buf.size) return null
         val end = offset + length
-        if ((buf[offset].toInt() and 0xFF) != REC_HANDSHAKE) return null
-        val recLen = u16(buf, offset + 3, end) ?: return null
-        val recEnd = minOf(end, offset + 5 + recLen)
-        if ((buf[offset + 5].toInt() and 0xFF) != HS_CLIENT_HELLO) return null
-        val hsLen = u24(buf, offset + 6, recEnd) ?: return null
-        val hsEnd = minOf(recEnd, offset + 9 + hsLen)
+        val hs = ByteArray(length)
+        var hlen = 0
+        var p = offset
+        while (p + 5 <= end) {
+            if ((buf[p].toInt() and 0xFF) != REC_HANDSHAKE) return null
+            if ((buf[p + 1].toInt() and 0xFF) != 3) return null
+            val recLen = u16(buf, p + 3, end) ?: return null
+            val dataStart = p + 5
+            val dataEnd = dataStart + recLen
+            if (dataEnd > end) return null
+            if (hlen + recLen > hs.size) return null
+            if (recLen > 0) {
+                System.arraycopy(buf, dataStart, hs, hlen, recLen)
+                hlen += recLen
+            }
+            p = dataEnd
+            if (hlen >= 4) {
+                if ((hs[0].toInt() and 0xFF) != HS_CLIENT_HELLO) return null
+                val bodyLen = u24(hs, 1, 4) ?: return null
+                val total = 4 + bodyLen
+                if (total > hs.size) return null
+                if (hlen >= total) return parseClientHello(hs, total)
+            }
+        }
+        return null
+    }
 
-        var p = offset + 9
+    private fun parseClientHello(hs: ByteArray, end: Int): Result? {
+        var p = 4
         p += 34
-        if (p + 1 > hsEnd) return null
-        p += 1 + (buf[p].toInt() and 0xFF)
-        if (p + 2 > hsEnd) return null
-        p += 2 + (u16(buf, p, hsEnd) ?: return null)
-        if (p + 1 > hsEnd) return null
-        p += 1 + (buf[p].toInt() and 0xFF)
-        if (p + 2 > hsEnd) return null
-        val extLen = u16(buf, p, hsEnd) ?: return null
+        if (p + 1 > end) return null
+        p += 1 + (hs[p].toInt() and 0xFF)
+        if (p + 2 > end) return null
+        p += 2 + (u16(hs, p, end) ?: return null)
+        if (p + 1 > end) return null
+        p += 1 + (hs[p].toInt() and 0xFF)
+        if (p + 2 > end) return null
+        val extLen = u16(hs, p, end) ?: return null
         p += 2
-        val extEnd = minOf(hsEnd, p + extLen)
+        val extEnd = minOf(end, p + extLen)
 
         var sni: String? = null
         var ech = false
         while (p + 4 <= extEnd) {
-            val type = u16(buf, p, extEnd) ?: return null
-            val len = u16(buf, p + 2, extEnd) ?: return null
+            val type = u16(hs, p, end) ?: return null
+            val len = u16(hs, p + 2, extEnd) ?: return null
             val dataStart = p + 4
             val dataEnd = dataStart + len
             if (dataEnd > extEnd) return null
             if (type == EXT_SERVER_NAME) {
-                sni = readServerName(buf, dataStart, dataEnd) ?: sni
+                sni = readServerName(hs, dataStart, dataEnd) ?: sni
             } else if (type == EXT_ECH) {
                 ech = true
             }
             p = dataEnd
         }
-        return sni?.let { Result(it, ech) }
+        return when {
+            sni != null -> Result(sni, ech)
+            // 带 ECH 但没有外层 SNI 也是有效 ClientHello，需要返回结果让上层按策略阻断。
+            ech -> Result("", true)
+            else -> null
+        }
     }
 
     fun looksLikeTls(buf: ByteArray, offset: Int = 0, length: Int = buf.size): Boolean {
@@ -61,7 +92,7 @@ object SniParser {
 
     class Collector(private val maxBytes: Int = MAX_COLLECT) {
 
-        private val buf = ByteArray(maxBytes)
+        private var buf = ByteArray(minOf(1024, maxBytes.coerceAtLeast(1)))
         private var len = 0
 
         val size: Int get() = len
@@ -71,12 +102,20 @@ object SniParser {
 
         fun feed(chunk: ByteArray): Result? {
             if (overflowed) return null
-            val room = maxBytes - len
-            val n = minOf(room, chunk.size)
-            chunk.copyInto(buf, len, 0, n)
-            len += n
-            if (n < chunk.size) overflowed = true
-            return parse(buf, 0, len)
+            if (len + chunk.size > maxBytes) {
+                overflowed = true
+                return null
+            }
+            if (len + chunk.size > buf.size) {
+                var cap = buf.size
+                while (cap < len + chunk.size) cap *= 2
+                buf = buf.copyOf(minOf(cap, maxBytes))
+            }
+            if (chunk.isNotEmpty()) {
+                chunk.copyInto(buf, len)
+                len += chunk.size
+            }
+            return SniParser.parse(buf, 0, len)
         }
 
         fun looksLikeTls(): Boolean = SniParser.looksLikeTls(buf, 0, len)

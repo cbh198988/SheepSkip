@@ -28,4 +28,5 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
+    testImplementation("junit:junit:4.13.2")
 }

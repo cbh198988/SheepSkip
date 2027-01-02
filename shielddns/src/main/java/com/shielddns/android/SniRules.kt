@@ -9,11 +9,15 @@ object SniRules {
         if (h.isEmpty()) return false
         if (h.endsWith(".douyinliving.com")) return true
 
-        if (h.contains("douyincdn.com")) return h.startsWith("pull-") || h.contains(".flive.")
+        if (underDomain(h, "douyincdn.com")) return h.startsWith("pull-") || h.contains(".flive.")
 
-        if (h.contains("ixigua.com")) return h.startsWith("pull-") || h.contains(".flive.")
+        if (underDomain(h, "ixigua.com")) return h.startsWith("pull-") || h.contains(".flive.")
         return false
     }
+
+    /** 按标签边界判断 host 是否等于 suffix 或它的子域名，避免 attacker.tld 子串误命中。 */
+    private fun underDomain(host: String, suffix: String): Boolean =
+        host == suffix || host.endsWith(".$suffix")
 
     fun shouldBlock(engine: RuleEngine, host: String, blockLiveCdn: Boolean = false): Boolean =
         matchTag(engine, host, blockLiveCdn) != null

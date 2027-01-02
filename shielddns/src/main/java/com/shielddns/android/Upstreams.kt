@@ -47,15 +47,24 @@ object Upstreams {
     }
 
     fun isIpLiteral(s: String): Boolean {
-        if (s.count { it == '.' } == 3) {
-            return s.split('.').let { parts ->
+        val t = s.trim()
+        if (!t.contains(':') && t.count { it == '.' } == 3) {
+            return t.split('.').let { parts ->
                 parts.size == 4 && parts.all { p ->
 
                     p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } && p.toInt() <= 255
                 }
             }
         }
-        return s.contains(':')
+        if (!t.contains(':')) return false
+        if (t.any { it == '%' || it == '[' || it == ']' }) return false
+        if (!t.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }) {
+            return false
+        }
+        // 再用系统解析器校验一遍，避免 "1:2:3" 这类只含冒号的伪 IPv6 被当成上游。
+        return runCatching { InetAddress.getByName(t) }.getOrNull()?.let {
+            it is Inet6Address || it is Inet4Address
+        } == true
     }
 
     fun migrateLegacyCombo(text: String): String {
